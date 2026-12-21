@@ -1,0 +1,2 @@
+Card artwork: Vector Playing Cards (Byron Knoll, packaged by notpeter). Public domain.
+Source: https://github.com/notpeter/Vector-Playing-Cards
