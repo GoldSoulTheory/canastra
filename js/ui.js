@@ -1,4 +1,5 @@
 // The screen: title, table, menus. All rules live in engine.js and ai.js.
+import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3 } from './cards.js';
 import * as E from './engine.js';
 import { aiAct, hint as aiHint } from './ai.js';
@@ -12,9 +13,10 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
-const defaults = { lang: 'pt', big: false, speed: 'normal', level: 'medium', len: 1, sort: 'suit' };
+const defaults = { sound: true, lang: 'pt', big: false, speed: 'normal', level: 'medium', len: 1, sort: 'suit' };
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
+setEnabled(settings.sound);
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
 function saveGame() { if (S) localStorage.setItem('canastra.save', JSON.stringify({ S, match })); }
 function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); return d && d.S && d.match ? d : null; }
@@ -125,6 +127,7 @@ function renderHead() {
         <button data-act="lang" data-v="pt" aria-pressed="${settings.lang === 'pt'}">PT</button>
         <button data-act="lang" data-v="en" aria-pressed="${settings.lang === 'en'}">EN</button>
       </div>
+      <button class="round${settings.sound ? '' : ' off'}" data-act="sound" aria-pressed="${settings.sound}" aria-label="${t('sound')}"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${settings.sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>' : '<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}</svg></button>
       <button class="round" data-act="menu" aria-label="${t('menu')}"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>`;
 }
@@ -287,6 +290,7 @@ function hideReveal() { clearTimeout(revealTimer); $('reveal').hidden = true; }
 document.addEventListener('click', (e) => { if (e.target.closest('#reveal')) hideReveal(); });
 
 function flashErr(err) {
+  play('error');
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   const map = {
     invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
@@ -301,12 +305,16 @@ function drainEvents(human) {
     if (ev.type === 'over') continue;
     const n = seatName(ev.seat);
     if (human && ev.seat === HUMAN) {
-      if (ev.type === 'red3') flash(t('f_red3'));
-      else if (ev.type === 'morto') flash(t('f_morto'));
-      else if (ev.type === 'add' && ev.canastra) flash(t('f_canastra'), 1800);
+      if (ev.type === 'red3') { flash(t('f_red3')); play('bonus'); }
+      else if (ev.type === 'morto') { flash(t('f_morto')); play('bonus'); }
+      else if (ev.type === 'add' && ev.canastra) { flash(t('f_canastra'), 1800); play('canastra'); }
       continue;
     }
     if (ev.seat !== logSeat) { logSeat = ev.seat; turnLog = []; }
+    const cv = ev.seat === 2 ? 0.55 : 0.4;
+    if (ev.type === 'draw') play('draw', cv); else if (ev.type === 'take') play('take', cv); else if (ev.type === 'discard') play('discard', cv);
+    else if (ev.type === 'meld' || ev.type === 'add') play(ev.canastra ? 'canastra' : 'meld', cv * 0.8);
+    else if (ev.type === 'red3' || ev.type === 'morto') play('bonus', cv);
     let line = null;
     if (ev.type === 'draw') line = t('ev_draw', n);
     else if (ev.type === 'take') line = t('ev_take', n, ev.n);
@@ -343,8 +351,10 @@ function advance() {
   if (S.phase === 'over') { onRoundOver(); return; }
   if (S.turn !== HUMAN) { cpuLoop(); return; }
   turnLog = []; logSeat = -1;
+  if (!mutedTurn) play('turn');
   render();
 }
+let mutedTurn = false;
 
 async function cpuLoop() {
   const id = ++runId;
@@ -382,7 +392,7 @@ const actions = {
     if (!humanTurn()) return;
     if (S.phase === 'draw') { flash(t('e_drawFirst')); return; }
     const id = Number(el.dataset.id);
-    sel.has(id) ? sel.delete(id) : sel.add(id);
+    if (sel.has(id)) { sel.delete(id); play('deselect'); } else { sel.add(id); play('select'); }
     hintState = null;
     render();
   },
@@ -392,6 +402,7 @@ const actions = {
     undoStack = [];
     const r = human(() => E.actDraw(S));
     if (r.ok) {
+      play('draw');
       const got = S.hands[HUMAN].filter((c) => !before.has(c.id));
       got.forEach((c) => fresh.add(c.id));
       render();
@@ -404,6 +415,7 @@ const actions = {
     const before = S.hands[HUMAN].length;
     const r = human(() => E.actTakePile(S));
     if (r.ok) {
+      play('take');
       fresh.clear();
       const n = S.hands[HUMAN].length - before;
       S.hands[HUMAN].slice(-n).forEach((c) => fresh.add(c.id));
@@ -414,21 +426,26 @@ const actions = {
   main() {
     const o = currentOptions();
     const ids = [...sel];
-    if (o.newMeld) human(() => E.actMeld(S, ids), { snapshot: true });
-    else if (o.addTo.length === 1) human(() => E.actAdd(S, o.addTo[0], ids), { snapshot: true });
+    let r = null;
+    if (o.newMeld) r = human(() => E.actMeld(S, ids), { snapshot: true });
+    else if (o.addTo.length === 1) r = human(() => E.actAdd(S, o.addTo[0], ids), { snapshot: true });
+    if (r && r.ok) play('meld');
   },
   meld(el) {
     const idx = Number(el.dataset.idx);
     const ids = [...sel];
-    human(() => E.actAdd(S, idx, ids), { snapshot: true });
+    const r = human(() => E.actAdd(S, idx, ids), { snapshot: true });
+    if (r.ok) play('meld');
   },
   discard() {
     if (sel.size !== 1) { flash(t('e_one')); return; }
     const id = [...sel][0];
-    human(() => E.actDiscard(S, id));
+    const r = human(() => E.actDiscard(S, id));
+    if (r.ok) play('discard');
   },
   undo() {
     if (!undoStack.length || !humanTurn()) return;
+    play('tick');
     S = undoStack.pop();
     S.events = [];
     sel.clear(); hintState = null;
@@ -447,6 +464,7 @@ const actions = {
     else if (h.type === 'discard') flash(t('h_discard'));
     render();
   },
+  sound() { settings.sound = !settings.sound; setEnabled(settings.sound); saveSettings(); render(); play('bonus'); },
   sort() { settings.sort = settings.sort === 'suit' ? 'rank' : 'suit'; saveSettings(); render(); },
   lang(el) { settings.lang = el.dataset.v; setLang(settings.lang); saveSettings(); refreshAll(); },
   pile() { openPile(); },
@@ -514,6 +532,7 @@ function openMenu() {
         <div class="row"><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="how-menu">${t('howTo')}</button>
         <button class="btn pink" data-act="newgame">${t('newGame')}</button></div>
         <div><h4>${t('language')}</h4>${langSeg()}</div>
+        <div><h4>${t('sound')}</h4>${seg('soundset', [[1, t('on')], [0, t('off')]], settings.sound ? 1 : 0)}</div>
         <div><h4>${t('textSize')}</h4>${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}</div>
         <div><h4>${t('cpuSpeed')}</h4>${seg('speed', [['slow', t('slow')], ['normal', t('speedNormal')], ['fast', t('fast')], ['instant', t('instant')]], settings.speed)}</div>
       </div>
@@ -551,6 +570,7 @@ function confirmNew() {
 }
 
 function onRoundOver() {
+  soundedOver = false;
   if (!match.counted) {
     match.counted = true;
     const sc = S.over.score;
@@ -562,6 +582,7 @@ function onRoundOver() {
   setTimeout(showRoundEnd, S.over.reason === 'out' ? 900 : 400);
 }
 
+let soundedOver = false;
 function showRoundEnd() {
   if (!S || S.phase !== 'over') return;
   const sc = S.over.score;
@@ -572,6 +593,7 @@ function showRoundEnd() {
   if (matchOver) { const w = match.wins[0] >= need; headline = t(w ? 'wonMatch' : 'lostMatch'); cls = w ? 'win' : 'lose'; }
   else if (diff > 0) { headline = t('wonRound'); cls = 'win'; }
   else if (diff < 0) { headline = t('lostRound'); cls = 'lose'; }
+  if (cls && !soundedOver) { soundedOver = true; play(cls); }
   else headline = t('tieRound');
   const why = S.over.reason === 'out' ? t('r_out', seatName(S.over.out)) : S.over.reason === 'stock' ? t('r_stock') : t('r_cap');
   const fmt = (v) => (v > 0 ? '+' + v : String(v));
@@ -606,6 +628,7 @@ Object.assign(actions, {
   level(el) { settings.level = el.dataset.v; saveSettings(); showTitle(); },
   len(el) { settings.len = Number(el.dataset.v); saveSettings(); showTitle(); },
   big(el) { settings.big = el.dataset.v === '1'; saveSettings(); document.documentElement.classList.toggle('big', settings.big); refreshAll(); },
+  soundset(el) { settings.sound = el.dataset.v === '1'; setEnabled(settings.sound); saveSettings(); openMenu(); play('bonus'); },
   speed(el) { settings.speed = el.dataset.v; saveSettings(); openMenu(); },
   play() { startMatch(settings.level, settings.len); },
   continue() {
@@ -626,10 +649,13 @@ Object.assign(actions, {
 });
 
 // ------------------------------------------------------------ events
+const OWN_SOUND = new Set(['card', 'draw', 'take', 'main', 'meld', 'discard', 'undo', 'sound']);
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
+  unlock();
   const fn = actions[el.dataset.act];
+  if (!OWN_SOUND.has(el.dataset.act)) play('tick');
   if (fn) fn(el);
 });
 document.addEventListener('keydown', (e) => {

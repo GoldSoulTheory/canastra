@@ -53,6 +53,7 @@ const S = {
     easyD: 'Para relaxar', mediumD: 'Joga direitinho', hardD: 'Joga para valer',
     play: 'Jogar', continueGame: 'Continuar partida', howTo: 'Como jogar', online: 'Jogar online — em breve',
     // menu
+    sound: 'Sons', on: 'Ligado', off: 'Desligado',
     menu: 'Menu', resume: 'Voltar ao jogo', newGame: 'Nova partida', confirmNew: 'Sair desta partida e voltar ao início?',
     yesLeave: 'Sim, sair', noStay: 'Não, continuar',
     language: 'Idioma', textSize: 'Tamanho do texto', normal: 'Normal', larger: 'Maior',
@@ -130,6 +131,7 @@ const S = {
     easy: 'Easy', medium: 'Medium', hard: 'Hard',
     easyD: 'To relax', mediumD: 'Plays decently', hardD: 'Plays to win',
     play: 'Play', continueGame: 'Continue game', howTo: 'How to play', online: 'Play online — coming soon',
+    sound: 'Sound', on: 'On', off: 'Off',
     menu: 'Menu', resume: 'Back to the game', newGame: 'New game', confirmNew: 'Leave this game and go back to the start?',
     yesLeave: 'Yes, leave', noStay: 'No, keep playing',
     language: 'Language', textSize: 'Text size', normal: 'Normal', larger: 'Larger',
