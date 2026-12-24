@@ -406,3 +406,48 @@ table.sc .neg{color:#b0123f}
   .tray .btn{padding:0 6px;font-size:.92em;min-height:46px}
   .tray .card{--cw:calc(var(--mw)*1.05)}
 }
+
+/* ---- v2 dock: no banner; message is a plain line, buttons flank the hand ---- */
+.dock .msg{width:min(100%,900px);text-align:center;font-weight:700;font-size:1.05em;line-height:1.15;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);padding:0 8px}
+.dock .msg small{display:block;font-weight:400;font-size:.82em;opacity:.9;margin-top:1px}
+.handrow{width:min(100%,1500px);display:grid;grid-template-columns:minmax(110px,160px) minmax(0,1fr) minmax(110px,160px);align-items:end;gap:10px}
+.handrow .grp{display:flex;flex-direction:column;gap:8px;align-self:center}
+.handrow .grp .btn{width:100%;padding-left:8px;padding-right:8px}
+.handrow .grp.pri .btn{min-height:54px;font-size:1.05em}
+.handrow .hand{padding-top:16px}
+@media (max-width:860px),(orientation:portrait){
+  .handrow{grid-template-columns:1fr 1fr;grid-template-areas:"hand hand" "sec pri"}
+  .handrow .hand{grid-area:hand}
+  .handrow .grp.sec{grid-area:sec;flex-direction:row}
+  .handrow .grp.pri{grid-area:pri;flex-direction:row}
+  .handrow .grp .btn{flex:1;min-height:42px}
+}
+@media (max-width:860px) and (orientation:portrait){
+  .handrow{grid-template-columns:1fr;grid-template-areas:"hand" "pri" "sec";gap:6px}
+  .handrow .grp .btn{padding:0 6px}
+}
+
+/* ---- v3: name labels are flat (not button-like); secondary buttons grouped in one faded panel ---- */
+.tag{border-radius:10px;padding:5px 12px 5px 6px;background:rgba(0,0,0,.34);box-shadow:inset 4px 0 0 var(--tc,#888);color:#fff;font-weight:600;border:1px solid rgba(255,255,255,.14)}
+.tag.us{--tc:#ffc83d;background:rgba(0,0,0,.34);color:#fff}
+.tag.them{--tc:#ff6d97;background:rgba(0,0,0,.34)}
+.tag .avatar{background:var(--tc);color:#2a1a00;width:30px;height:30px;margin-left:6px}
+.tag .n{background:rgba(255,255,255,.14);border-radius:6px;font-weight:600}
+.tag.turn{box-shadow:inset 4px 0 0 var(--tc),0 0 0 3px #fff,0 0 20px 4px rgba(255,255,255,.5)}
+.handrow .grp{height:136px;align-self:center}
+.handrow .grp.sec{background:rgba(255,255,255,.1);border-radius:18px;padding:8px;gap:6px;box-sizing:border-box}
+.handrow .grp.sec .btn{flex:1;min-height:0;background:rgba(255,255,255,.14);box-shadow:none}
+.handrow .grp.pri{gap:8px}
+.handrow .grp.pri .btn{flex:1;min-height:0}
+@media (max-width:860px) and (orientation:portrait){
+  .handrow .grp{height:auto}
+  .handrow .grp.sec{padding:6px}
+  .handrow .grp.sec .btn{min-height:40px}
+  .handrow .grp.pri .btn{min-height:48px}
+}
+.tag.us{background:rgba(255,200,61,.22);border-color:rgba(255,200,61,.5)}
+.tag.them{background:rgba(255,109,151,.22);border-color:rgba(255,109,151,.5)}
+.handrow .grp.sec .btn:disabled{color:rgba(255,255,255,.45)}
+.tag{gap:10px;padding:6px 12px 6px 18px}
+.tag .n{margin-left:2px}
+@media (max-width:860px){.tag{padding:4px 8px 4px 14px;gap:6px}}

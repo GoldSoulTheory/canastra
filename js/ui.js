@@ -134,9 +134,8 @@ function renderHead() {
 
 function playerTag(seat, extra = '') {
   const team = seat % 2 === 0 ? 'us' : 'them';
-  const initial = seat === 0 ? '' : seatName(seat)[0];
   const turn = S.phase !== 'over' && S.turn === seat ? ' turn' : '';
-  return `<div class="tag ${team}${turn}"><span class="avatar">${initial || '★'}</span>${esc(seatName(seat))}${extra}<span class="n">${S.hands[seat].length}</span></div>`;
+  return `<div class="tag ${team}${turn}">${esc(seatName(seat))}${extra}<span class="n">${S.hands[seat].length}</span></div>`;
 }
 function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
 
@@ -212,19 +211,19 @@ function renderDock(opts) {
     attrs: `data-act="card" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc(cardName(c))}"`,
   })).join('');
   $('dock').innerHTML = `
-    <div class="status">
+    <div class="msg">${esc(m.main)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>
+    <div class="handrow">
       <div class="grp sec">
         <button class="btn ghost small" data-act="undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
         <button class="btn ghost small" data-act="hint" ${mine ? '' : 'disabled'}>${t('hint')}</button>
         <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
       </div>
-      <div class="msg">${esc(m.main)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>
+      <div class="hand" id="hand">${hand}</div>
       <div class="grp pri">
         <button class="btn green" data-act="main" ${mainOn ? '' : 'disabled'}>${mainLabel}</button>
         <button class="btn pink" data-act="discard" ${discOn ? '' : 'disabled'}>${t('discardBtn')}</button>
       </div>
-    </div>
-    <div class="hand" id="hand">${hand}</div>`;
+    </div>`;
 }
 
 // Squeeze a big hand (after taking the pile) so every card's corner stays readable.
