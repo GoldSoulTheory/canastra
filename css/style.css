@@ -617,3 +617,16 @@ html.big .table.pp{--mc:clamp(50px,min(8.4vw,7.6vh),108px)}
 .pp .meldwrap[data-act=expand]{cursor:pointer}
 .pp .meldwrap[data-act=expand]:hover{box-shadow:0 0 0 2px rgba(255,255,255,.45)}
 .pp .meld{transition:none}
+
+/* the tray can never poke out of its column; on narrower screens the buttons go under the piles */
+.table.pp{grid-template-columns:minmax(120px,1fr) minmax(min-content,2.4fr) minmax(120px,1fr)}
+@media (max-width:980px){
+  .pp .tray{display:grid;grid-template-columns:auto auto;justify-items:center;gap:14px 16px;padding:36px 18px 18px}
+  .pp .tray .pile.p1{order:1}.pp .tray .pile.p2{order:2}.pp #btnDraw{order:3}.pp #btnTake{order:4}
+  .pp .backs{display:none}
+}
+/* tablets on their side: games a touch smaller so a canastra row fits the panel */
+@media (orientation:landscape) and (max-height:860px) and (min-width:861px){
+  :root{--mc:clamp(46px,12.5vh,58px)}
+  html.big{--mc:clamp(50px,13.5vh,64px)}
+}

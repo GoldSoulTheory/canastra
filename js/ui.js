@@ -162,7 +162,7 @@ function meldHTML(m, team, idx, opts) {
     : ppMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
   const n = m.cards.length;
   const wide = ppMode();
-  const vis = !wide ? 0.3 : open ? 0.36 : n <= 7 ? 0.2 : n <= 9 ? 0.18 : 0.16;
+  const vis = !wide ? 0.3 : open ? 0.36 : n <= 5 ? 0.2 : n <= 8 ? 0.17 : 0.15;
   const shiny = shine && shine.team === team && shine.idx === idx;
   return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis}">${cards}</div>${badge}</div>`;
 }
@@ -173,7 +173,25 @@ function mortoChip(team) {
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
 
 // Wide screens show every player's own games next to their name; phones sideways/portrait keep the two team panels.
-const ppMode = () => window.matchMedia('(min-width:700px) and (min-height:600px)').matches;
+// One box per player only when the screen really has room: estimate how tall a games box would be from the space left under the header and above the hand.
+function ppMode() {
+  if (window.innerWidth < 700) return false;
+  const headH = ($('head') && $('head').offsetHeight) || 64, dockH = ($('dock') && $('dock').offsetHeight) || 170;
+  const boxH = (window.innerHeight - headH - dockH - 40 - 115 - 80 - 36) / 2;
+  return boxH >= 195;
+}
+// Size the cards in the games boxes from the real box height so a 7-card game always fits.
+function fitGames() {
+  const tb = $('table');
+  if (!tb || !tb.classList.contains('pp')) return;
+  const boxes = [...tb.querySelectorAll('.s-t .box, .s-m .box')];
+  if (!boxes.length) return;
+  const h = Math.min(...boxes.map((b) => b.clientHeight)) - 46; // inner height (padding + badge)
+  const cw = h / (1.4 * (1 + 6 * 0.17));
+  const wcap = window.innerWidth * (settings.big ? 0.084 : 0.074);
+  const mc = Math.max(44, Math.min(cw, wcap, settings.big ? 108 : 100));
+  tb.style.setProperty('--mc', mc.toFixed(1) + 'px');
+}
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
 function seatPts(seat) {
   const team = seat % 2;
@@ -340,6 +358,7 @@ function render() {
   zonePrev = zoneNow;
   animate = true;
   fitHand();
+  fitGames();
   shine = null; dealing = false;
   for (const sel2 of pulses.splice(0)) { const el = document.querySelector(sel2); if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
   document.documentElement.classList.toggle('big', !!settings.big);
