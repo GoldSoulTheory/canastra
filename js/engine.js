@@ -136,6 +136,8 @@ export function newRound(opts = {}) {
     hands, stock: deck, discard: [up], mortos,
     mortoTaken: [false, false], melds: [[], []], red3: [[], []],
     turn: opts.starter ?? 0, phase: 'draw', mustUse: null, over: null, events: [], turns: 0,
+    manual: opts.manual || [],
+    stats: [0, 1, 2, 3].map(() => ({ draws: 0, pickups: 0, pileCards: 0, melds: 0, adds: 0, laid: 0, discards: 0, red3: 0 })),
   };
   startTurn(st);
   return st;
@@ -144,18 +146,26 @@ export function newRound(opts = {}) {
 const team = (st) => st.turn % 2;
 const hasCanastra = (st, t, extra) => st.melds[t].some(isCanastra) || (extra && isCanastra(extra));
 
+// Seats in st.manual keep their red 3s in hand: the player lays them down herself (actRed3).
+const bump = (st, seat, key, n = 1) => { if (st.stats) st.stats[seat][key] += n; };
+const isManual = (st, seat) => !!(st.manual && st.manual.includes(seat));
+
 function layRed3(st, seat) {
+  if (isManual(st, seat)) return 0;
   const t = seat % 2;
   let n = 0;
+  const laid = [];
   for (;;) {
     const i = st.hands[seat].findIndex(isRed3);
     if (i < 0) break;
     const [c] = st.hands[seat].splice(i, 1);
+    laid.push(c);
     st.red3[t].push(c);
+    bump(st, seat, 'red3');
     n++;
     if (st.stock.length) st.hands[seat].push(st.stock.pop());
   }
-  if (n) st.events.push({ type: 'red3', seat, n });
+  if (n) st.events.push({ type: 'red3', seat, n, cards: laid });
   return n;
 }
 
@@ -189,7 +199,24 @@ function endRound(st, reason, outSeat = null) {
   st.phase = 'over';
   st.over = { reason, out: outSeat };
   st.over.score = scoreRound(st, true);
+  st.over.stats = roundStats(st);
   st.events.push({ type: 'over', reason, seat: outSeat });
+}
+
+/** Numbers a canastra player likes to see at the end: one entry per team, plus your own best moves. */
+export function roundStats(st) {
+  const teamStat = (t) => {
+    const a = st.stats ? st.stats[t] : {}, b = st.stats ? st.stats[t + 2] : {};
+    const sum = (k) => (a[k] || 0) + (b[k] || 0);
+    let biggest = 0, wilds = 0;
+    for (const m of st.melds[t]) { biggest = Math.max(biggest, m.cards.length); wilds += m.cards.filter((x) => x.wild).length; }
+    return {
+      games: st.melds[t].length, cardsOnTable: st.melds[t].reduce((n, m) => n + m.cards.length, 0), biggest, wilds,
+      pickups: sum('pickups'), pileCards: sum('pileCards'), draws: sum('draws'), discards: sum('discards'), red3: sum('red3'),
+      turns: sum('draws') + sum('pickups'),
+    };
+  };
+  return { teams: [teamStat(0), teamStat(1)], stockLeft: st.stock.length, turns: st.turns, seats: st.stats ? st.stats.map((x) => ({ ...x })) : null };
 }
 
 export function scoreRound(st, final = false) {
@@ -207,7 +234,7 @@ export function scoreRound(st, final = false) {
     if (final) {
       if (st.over && st.over.out != null && st.over.out % 2 === t) outBonus = 100;
       if (!st.mortoTaken[t]) mortoPenalty = -100;
-      for (const seat of [t, t + 2]) for (const c of st.hands[seat]) handPts -= points(c);
+      for (const seat of [t, t + 2]) for (const c of st.hands[seat]) handPts -= isRed3(c) ? 100 : points(c);
     }
     const total = meldPts + canBonus + red3Pts + outBonus + mortoPenalty + handPts;
     return { meldPts, canBonus, nReal, nSuja, n3, red3Pts, outBonus, mortoPenalty, handPts, total };
@@ -246,6 +273,7 @@ export function actDraw(st) {
   const seat = st.turn;
   const c = st.stock.pop();
   st.hands[seat].push(c);
+  bump(st, seat, 'draws');
   st.events.push({ type: 'draw', seat });
   layRed3(st, seat);
   st.phase = 'play';
@@ -262,6 +290,7 @@ export function actTakePile(st) {
   st.discard = [];
   st.mustUse = top.id;
   st.phase = 'play';
+  bump(st, seat, 'pickups'); bump(st, seat, 'pileCards', n);
   st.events.push({ type: 'take', seat, n, top });
   return ok({ top });
 }
@@ -294,8 +323,10 @@ export function actMeld(st, ids) {
   const seat = st.turn, t = seat % 2;
   if (st.mortoTaken[t] && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
   removeFromHand(st, ids);
+  meld.by = seat;
   st.melds[t].push(meld);
-  st.events.push({ type: 'meld', seat, n: cards.length, idx: st.melds[t].length - 1 });
+  bump(st, seat, 'melds'); bump(st, seat, 'laid', cards.length);
+  st.events.push({ type: 'meld', seat, n: cards.length, idx: st.melds[t].length - 1, canastra: cards.length >= 7 });
   afterEmpty(st, seat);
   return ok({ idx: st.melds[t].length - 1 });
 }
@@ -311,10 +342,29 @@ export function actAdd(st, idx, ids) {
   if (!meld) return err('invalid');
   if (st.mortoTaken[t] && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
   removeFromHand(st, ids);
+  meld.by = target.by;
   st.melds[t][idx] = meld;
+  bump(st, seat, 'adds'); bump(st, seat, 'laid', cards.length);
   st.events.push({ type: 'add', seat, n: cards.length, idx, canastra: isCanastra(meld) && !isCanastra(target) });
   afterEmpty(st, seat);
   return ok();
+}
+
+/** Lay red 3s from your hand on the table (+100 each) and draw a replacement for each. */
+export function actRed3(st, ids) {
+  if (st.phase !== 'draw' && st.phase !== 'play') return err('phase');
+  const seat = st.turn, t = seat % 2;
+  const cards = pickCards(st, ids);
+  if (!cards || !cards.length || !cards.every(isRed3)) return err('cards');
+  for (const c of cards) {
+    st.hands[seat] = st.hands[seat].filter((x) => x.id !== c.id);
+    st.red3[t].push(c);
+    bump(st, seat, 'red3');
+    if (st.stock.length) st.hands[seat].push(st.stock.pop());
+  }
+  st.events.push({ type: 'red3', seat, n: cards.length, cards });
+  afterEmpty(st, seat);
+  return ok({ n: cards.length });
 }
 
 export function actDiscard(st, id) {
@@ -323,10 +373,12 @@ export function actDiscard(st, id) {
   const hand = st.hands[seat];
   const c = hand.find((x) => x.id === id);
   if (!c) return err('cards');
+  if (isRed3(c)) return err('red3');
   if (st.mustUse != null && hand.some((x) => x.id === st.mustUse)) return err('mustUse');
   if (hand.length === 1 && st.mortoTaken[t] && !hasCanastra(st, t)) return err('keepOne');
   st.hands[seat] = hand.filter((x) => x.id !== id);
   st.discard.push(c);
+  bump(st, seat, 'discards');
   st.events.push({ type: 'discard', seat, card: c });
   if (st.hands[seat].length === 0) {
     if (st.mortoTaken[t]) { endRound(st, 'out', seat); return ok({ out: true }); }
@@ -342,7 +394,8 @@ export function actDiscard(st, id) {
 export function selectionOptions(st, ids) {
   const seat = st.turn, t = seat % 2;
   const cards = pickCards(st, ids);
-  const res = { newMeld: false, addTo: [] };
+  const res = { newMeld: false, addTo: [], red3: false };
+  if (cards && cards.length && cards.every(isRed3) && (st.phase === 'play' || st.phase === 'draw')) res.red3 = true;
   if (!cards || !cards.length || st.phase !== 'play') return res;
   if (cards.length >= 3 && analyzeNewMeld(cards)) {
     const copy = structuredClone(st);

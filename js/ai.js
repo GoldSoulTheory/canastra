@@ -1,5 +1,5 @@
 // Computer players. Three levels: 'easy', 'medium', 'hard'.
-import { rankNum, isWild, isBlack3, points } from './cards.js';
+import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import {
   enumerateMelds, extendMeld, isCanastra, pileCheck, actDraw, actTakePile, actMeld, actAdd, actDiscard,
 } from './engine.js';
@@ -130,6 +130,10 @@ export function aiAct(st, level) {
 
 /** A suggestion for the human: { type:'draw'|'take'|'select'|'discard', ids?, idx? } */
 export function hint(st) {
+  if (st.manual && st.manual.includes(st.turn)) {
+    const r3 = st.hands[st.turn].filter(isRed3);
+    if (r3.length) return { type: 'red3', ids: r3.map((c) => c.id) };
+  }
   if (st.phase === 'draw') return { type: wantsPile(st, 'hard') ? 'take' : 'draw' };
   if (st.phase !== 'play') return null;
   for (const c of extCandidates(st, 'hard')) {

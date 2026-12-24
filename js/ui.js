@@ -1,6 +1,6 @@
 // The screen: title, table, menus. All rules live in engine.js and ai.js.
 import { play, unlock, setEnabled } from './sound.js';
-import { rankNum, isWild, isBlack3 } from './cards.js';
+import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as E from './engine.js';
 import { aiAct, hint as aiHint } from './ai.js';
 import { t, setLang } from './i18n.js';
@@ -36,6 +36,12 @@ let paused = false;
 let animate = false;
 let zonePrev = {}, zoneNow = {};
 let toastTimer = null;
+let shine = null;      // { team, idx }: the game that just became a canastra
+let dealing = false;   // a fresh round: the hand flies in
+let pulses = [];       // piles to bump after the next render
+let lastScore = null;
+let roundTab = 'score';
+let openGames = new Set(); // games the player tapped open: 'team:idx'
 
 const seatName = (s) => (s === 0 ? t('you') : t('seat' + s));
 const rankLabel = (r) => (r === 'T' ? '10' : r);
@@ -62,6 +68,7 @@ function cardHTML(c, o = {}) {
   if (o.zone) {
     (zoneNow[o.zone] ||= new Set()).add(c.id);
     if (animate && !(zonePrev[o.zone] && zonePrev[o.zone].has(c.id))) cls.push('enter');
+    if (dealing && o.zone === 'hand') cls.push('deal');
   }
   const attrs = o.attrs || '';
   let tag = o.newTag ? `<span class="newtag">${esc(t('newTag'))}</span>` : '';
@@ -86,7 +93,7 @@ function sortedHand() {
 }
 
 function currentOptions() {
-  if (!humanTurn() || S.phase !== 'play' || !sel.size) return { newMeld: false, addTo: [] };
+  if (!humanTurn() || !sel.size) return { newMeld: false, addTo: [], red3: false };
   return E.selectionOptions(S, [...sel]);
 }
 
@@ -96,11 +103,13 @@ function statusMsg(opts) {
     return { main: t('turnOf', seatName(S.turn)), sub: turnLog.slice(-3).join(' · ') };
   }
   if (S.phase === 'draw') {
+    if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
     const pc = E.pileCheck(S);
     if (pc.ok) return { main: t('yourTurn'), sub: t('subDraw') };
     return { main: t('yourTurn'), sub: t('subDrawNoPile', t('why_' + pc.reason === 'why_phase' ? 'why_empty' : 'why_' + pc.reason)) };
   }
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
+  if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
   if (!sel.size) {
     if (mustCard) return { main: t('useTop'), sub: t('useTopSub', cardName(mustCard)) };
     return { main: t('selNone'), sub: t('selNoneSub') };
@@ -115,12 +124,15 @@ function statusMsg(opts) {
 function renderHead() {
   const live = E.liveScore(S);
   const chip = match.len === 1 ? t('bestOf', 1) : `${t('round', match.round)} · ${t('bestOf', match.len)} · ${match.wins[0]}–${match.wins[1]}`;
+  const bump = (i) => (lastScore && lastScore[i] !== live[i].total ? ' bump' : '');
+  const bumps = [bump(0), bump(1)];
+  lastScore = [live[0].total, live[1].total];
   $('head').innerHTML = `
     <div class="brand">Canastra<small>${t('tagline')}</small></div>
     <div class="scorebox"><span class="chip">${esc(chip)}</span>
       <div class="score" aria-label="${t('us')} / ${t('them')}">
-        <div class="us"><span>${t('us')}</span><b>${live[0].total}</b></div>
-        <div class="them"><span>${t('them')}</span><b>${live[1].total}</b></div>
+        <div class="us"><span>${t('us')}</span><b class="${bumps[0]}">${live[0].total}</b></div>
+        <div class="them"><span>${t('them')}</span><b class="${bumps[1]}">${live[1].total}</b></div>
       </div></div>
     <div class="tools">
       <div class="seg" role="group" aria-label="Idioma / Language">
@@ -140,13 +152,19 @@ function playerTag(seat, extra = '') {
 function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
 
 function meldHTML(m, team, idx, opts) {
+  const open = openGames.has(team + ':' + idx);
   const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
   const target = team === 0 && opts && opts.addTo.includes(idx);
   const hinted = team === 0 && hintState && hintState.type === 'add' && hintState.idx === idx;
   const can = E.isCanastra(m);
-  const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'real' : 'suja')}</span>` : '';
-  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"` : '';
-  return `<div class="meldwrap${target ? ' target' : ''}" ${attrs}><div class="meld">${cards}</div>${badge}</div>`;
+  const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
+  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
+    : ppMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
+  const n = m.cards.length;
+  const wide = ppMode();
+  const vis = !wide ? 0.3 : open ? 0.36 : n <= 7 ? 0.2 : n <= 9 ? 0.18 : 0.16;
+  const shiny = shine && shine.team === team && shine.idx === idx;
+  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis}">${cards}</div>${badge}</div>`;
 }
 
 function mortoChip(team) {
@@ -154,7 +172,62 @@ function mortoChip(team) {
 }
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
 
+// Wide screens show every player's own games next to their name; phones sideways/portrait keep the two team panels.
+const ppMode = () => window.matchMedia('(min-width:700px) and (min-height:600px)').matches;
+const ownerOf = (m, team) => (m.by != null ? m.by : team);
+function seatPts(seat) {
+  const team = seat % 2;
+  let p = 0;
+  for (const m of S.melds[team]) {
+    if (ownerOf(m, team) !== seat) continue;
+    for (const x of m.cards) p += points(x.c);
+    if (E.isCanastra(m)) p += E.isClean(m) ? 500 : 100;
+  }
+  return p;
+}
+function seatHTML(seat, cls, opts) {
+  const team = seat % 2;
+  const games = S.melds[team].map((m, i) => ({ m, i })).filter((x) => ownerOf(x.m, team) === seat);
+  const box = games.map((x) => meldHTML(x.m, team, x.i, team === 0 ? opts : null)).join('') || `<div class="empty-note">${t('noGames')}</div>`;
+  return `<section class="seat ${cls} ${team === 0 ? 'us' : 'them theirs'}">
+    <div class="who">${playerTag(seat)}<div class="stats"><span class="chip">${t('pts', seatPts(seat))}</span>${mortoChip(team)}${red3Chip(team)}</div>${seat === HUMAN ? '' : backs(S.hands[seat].length)}</div>
+    <div class="box"><div class="meldrow">${box}</div></div></section>`;
+}
+function renderTablePP(opts) {
+  const top = E.topCard(S);
+  const n = S.discard.length;
+  const myDraw = humanTurn() && S.phase === 'draw';
+  const pc = myDraw ? E.pileCheck(S) : { ok: false };
+  const blocked = top && (isWild(top) || isBlack3(top));
+  const fan = n
+    ? `<div class="fan">${S.discard.slice(-5).map((c) => cardHTML(c, { zone: 'disc' })).join('')}</div>`
+    : '<div class="slot"></div>';
+  $('table').className = 'table pp';
+  $('table').innerHTML = `
+    ${seatHTML(2, 's-t', opts)}
+    ${seatHTML(1, 's-l', opts)}
+    <section class="s-c"><div class="tray">
+      <button class="btn pink" id="btnDraw" data-act="draw" ${myDraw ? '' : 'disabled'}>${t('draw')}</button>
+      <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''}>
+        <span class="label">${t('stock')}</span>
+        <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
+        <span class="count">${S.stock.length}</span>
+      </div>
+      <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''}>
+        <span class="label">${t('discard')}</span>
+        ${fan}
+        ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
+        <span class="count">${t('cards', n)}${n > 1 ? ' · ' + t('seeAll') : ''}</span>
+      </div>
+      <button class="btn pink" id="btnTake" data-act="take" ${pc.ok ? '' : 'disabled'}>${t('take')}</button>
+    </div></section>
+    ${seatHTML(0, 's-m', opts)}
+    ${seatHTML(3, 's-r', opts)}`;
+}
+
 function renderTable(opts) {
+  if (ppMode()) return renderTablePP(opts);
+  $('table').className = 'table';
   const top = E.topCard(S);
   const n = S.discard.length;
   const myDraw = humanTurn() && S.phase === 'draw';
@@ -198,15 +271,17 @@ function renderDock(opts) {
   const play = mine && S.phase === 'play';
   const mustPending = play && S.mustUse != null && S.hands[HUMAN].some((c) => c.id === S.mustUse);
   let mainLabel = t('meld'), mainOn = false;
-  if (play && sel.size) {
+  let mainCls = 'green';
+  if (mine && sel.size && opts.red3) { mainLabel = t('layRed3'); mainOn = true; mainCls = 'gold'; }
+  else if (play && sel.size) {
     if (opts.newMeld) { mainOn = true; }
     else if (opts.addTo.length === 1) { mainLabel = t('addTo'); mainOn = true; }
     else if (opts.addTo.length > 1) { mainLabel = t('addTo'); }
   }
-  const discOn = play && sel.size === 1 && !mustPending;
+  const discOn = play && sel.size === 1 && !mustPending && !opts.red3;
   const hand = sortedHand().map((c) => cardHTML(c, {
     zone: 'hand', star: isWild(c), newTag: fresh.has(c.id) && fresh.size <= 2,
-    cls: [sel.has(c.id) ? 'sel' : '', fresh.has(c.id) ? 'fresh' : '', mustPending && c.id === S.mustUse ? 'must' : '',
+    cls: [isRed3(c) && mine ? 'r3' : '', sel.has(c.id) ? 'sel' : '', fresh.has(c.id) ? 'fresh' : '', mustPending && c.id === S.mustUse ? 'must' : '',
       hintState && hintState.ids && hintState.ids.includes(c.id) ? 'hint' : ''].join(' '),
     attrs: `data-act="card" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc(cardName(c))}"`,
   })).join('');
@@ -220,7 +295,7 @@ function renderDock(opts) {
       </div>
       <div class="hand" id="hand">${hand}</div>
       <div class="grp pri">
-        <button class="btn green" data-act="main" ${mainOn ? '' : 'disabled'}>${mainLabel}</button>
+        <button class="btn ${mainCls}" data-act="main" ${mainOn ? '' : 'disabled'}>${mainLabel}</button>
         <button class="btn pink" data-act="discard" ${discOn ? '' : 'disabled'}>${t('discardBtn')}</button>
       </div>
     </div>`;
@@ -265,6 +340,8 @@ function render() {
   zonePrev = zoneNow;
   animate = true;
   fitHand();
+  shine = null; dealing = false;
+  for (const sel2 of pulses.splice(0)) { const el = document.querySelector(sel2); if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
   document.documentElement.classList.toggle('big', !!settings.big);
   document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : 'en';
 }
@@ -292,10 +369,32 @@ function flashErr(err) {
   play('error');
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   const map = {
-    invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
+    red3: t('e_red3'), invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
     mustUse: mustCard ? t('e_mustUse', cardName(mustCard)) : t('e_phase'),
   };
   flash(map[err] || t('e_invalid'));
+}
+
+// ------------------------------------------------------------ flavor
+function popRed3(cards, mine) {
+  if (!cards || !cards.length) return;
+  const el = document.createElement('div');
+  el.className = 'r3pop' + (mine ? ' mine' : '');
+  const sparks = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30 + Math.round(Math.random() * 14)}deg;--d:${70 + Math.round(Math.random() * 50)}px;--s:${0.7 + Math.random() * 0.7}">♥</i>`).join('');
+  el.innerHTML = `<div class="r3cards">${cards.map((c) => cardHTML(c)).join('')}</div><div class="r3plus">+${cards.length * 100}</div>${sparks}`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+function confetti(n = 60) {
+  const wrap = document.createElement('div');
+  wrap.className = 'confetti';
+  const cols = ['#ffc83d', '#ff6d97', '#37c06f', '#5db7ff', '#ffffff'];
+  wrap.innerHTML = Array.from({ length: n }, () => {
+    const x = Math.random() * 100, dx = (Math.random() - 0.5) * 30, d = 1.6 + Math.random() * 1.6, dl = Math.random() * 0.5, r = Math.round(Math.random() * 720);
+    return `<i style="left:${x}%;--dx:${dx}vw;--d:${d}s;--dl:${dl}s;--r:${r}deg;background:${cols[Math.floor(Math.random() * cols.length)]}"></i>`;
+  }).join('');
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 4000);
 }
 
 function drainEvents(human) {
@@ -304,17 +403,21 @@ function drainEvents(human) {
     if (ev.type === 'over') continue;
     const n = seatName(ev.seat);
     if (human && ev.seat === HUMAN) {
-      if (ev.type === 'red3') { flash(t('f_red3')); play('bonus'); }
+      if (ev.type === 'red3') { /* the button handler plays the animation */ }
       else if (ev.type === 'morto') { flash(t('f_morto')); play('bonus'); }
-      else if (ev.type === 'add' && ev.canastra) { flash(t('f_canastra'), 1800); play('canastra'); }
+      else if ((ev.type === 'add' || ev.type === 'meld') && ev.canastra) { flash(t('f_canastra'), 1800); play('canastra'); shine = { team: ev.seat % 2, idx: ev.idx }; confetti(46); }
+      else if (ev.type === 'meld' || ev.type === 'add') pulses.push('.s-m .box');
+      else if (ev.type === 'discard') pulses.push('.pile.p2');
       continue;
     }
     if (ev.seat !== logSeat) { logSeat = ev.seat; turnLog = []; }
     const cv = ev.seat === 2 ? 0.55 : 0.4;
-    if (ev.type === 'draw') play('draw', cv); else if (ev.type === 'take') play('take', cv); else if (ev.type === 'discard') play('discard', cv);
-    else if (ev.type === 'meld' || ev.type === 'add') play(ev.canastra ? 'canastra' : 'meld', cv * 0.8);
-    else if (ev.type === 'red3' || ev.type === 'morto') play('bonus', cv);
+    if (ev.type === 'draw') { play('draw', cv); pulses.push('.pile.p1'); } else if (ev.type === 'take') play('take', cv); else if (ev.type === 'discard') play('discard', cv);
+    else if (ev.type === 'meld' || ev.type === 'add') { play(ev.canastra ? 'canastra' : 'meld', cv * 0.8); if (ev.canastra) shine = { team: ev.seat % 2, idx: ev.idx }; }
+    else if (ev.type === 'morto') play('bonus', cv);
+    else if (ev.type === 'red3') { play('red3', cv); popRed3(ev.cards || [], false); }
     let line = null;
+    if (ev.type === 'discard' || ev.type === 'take') pulses.push('.pile.p2');
     if (ev.type === 'draw') line = t('ev_draw', n);
     else if (ev.type === 'take') line = t('ev_take', n, ev.n);
     else if (ev.type === 'meld') line = t('ev_meld', n, ev.n);
@@ -334,12 +437,13 @@ function startMatch(level, len) {
 }
 function startRound() {
   runId++;
-  S = E.newRound({ starter: match.starter });
+  S = E.newRound({ starter: match.starter, manual: [HUMAN] });
   match.counted = false;
   sel.clear(); undoStack = []; fresh.clear(); hintState = null; turnLog = []; logSeat = -1;
-  zonePrev = {}; animate = false;
+  zonePrev = {}; animate = false; dealing = true; lastScore = null; openGames.clear();
   closeOverlay();
   drainEvents(true);
+  play('deal');
   saveGame();
   render();
   advance();
@@ -389,8 +493,8 @@ function human(fn, { snapshot = false, clearSel = true } = {}) {
 const actions = {
   card(el) {
     if (!humanTurn()) return;
-    if (S.phase === 'draw') { flash(t('e_drawFirst')); return; }
     const id = Number(el.dataset.id);
+    if (S.phase === 'draw' && !isRed3(S.hands[HUMAN].find((c) => c.id === id) || {})) { flash(t('e_drawFirst')); return; }
     if (sel.has(id)) { sel.delete(id); play('deselect'); } else { sel.add(id); play('select'); }
     hintState = null;
     render();
@@ -426,6 +530,12 @@ const actions = {
     const o = currentOptions();
     const ids = [...sel];
     let r = null;
+    if (o.red3) {
+      const cards = S.hands[HUMAN].filter((c) => ids.includes(c.id));
+      r = human(() => E.actRed3(S, ids), { snapshot: S.phase === 'play' });
+      if (r.ok) { play('red3'); popRed3(cards, true); }
+      return;
+    }
     if (o.newMeld) r = human(() => E.actMeld(S, ids), { snapshot: true });
     else if (o.addTo.length === 1) r = human(() => E.actAdd(S, o.addTo[0], ids), { snapshot: true });
     if (r && r.ok) play('meld');
@@ -461,12 +571,14 @@ const actions = {
     else if (h.type === 'meld') { h.ids.forEach((id) => sel.add(id)); flash(t('h_meld')); }
     else if (h.type === 'add') { h.ids.forEach((id) => sel.add(id)); flash(t('h_add')); }
     else if (h.type === 'discard') flash(t('h_discard'));
+    else if (h.type === 'red3') { h.ids.forEach((id) => sel.add(id)); flash(t('h_red3')); }
     render();
   },
   sound() { settings.sound = !settings.sound; setEnabled(settings.sound); saveSettings(); render(); play('bonus'); },
   sort() { settings.sort = settings.sort === 'suit' ? 'rank' : 'suit'; saveSettings(); render(); },
   lang(el) { settings.lang = el.dataset.v; setLang(settings.lang); saveSettings(); refreshAll(); },
   pile() { openPile(); },
+  expand(el) { const k = el.dataset.key; if (openGames.has(k)) openGames.delete(k); else openGames.add(k); render(); },
   menu() { openMenu(); },
 };
 
@@ -569,7 +681,7 @@ function confirmNew() {
 }
 
 function onRoundOver() {
-  soundedOver = false;
+  soundedOver = false; roundTab = 'score';
   if (!match.counted) {
     match.counted = true;
     const sc = S.over.score;
@@ -582,6 +694,30 @@ function onRoundOver() {
 }
 
 let soundedOver = false;
+function statsHTML(sc) {
+  const st = S.over.stats;
+  if (!st) return '<div class="note">—</div>';
+  const [a, b] = st.teams;
+  const row = (label, x, y) => {
+    const tot = x + y, pa = tot ? Math.round((x / tot) * 100) : 50;
+    return `<div class="srow"><b class="a">${x}</b><span class="lab">${esc(label)}</span><b class="b">${y}</b><i class="bar${tot ? '' : ' none'}"><u style="width:${pa}%"></u></i></div>`;
+  };
+  const real = [sc[0].nReal, sc[1].nReal], suja = [sc[0].nSuja, sc[1].nSuja];
+  const best = st.seats ? st.seats.map((x, i) => ({ i, n: x.laid })).sort((p, q) => q.n - p.n)[0] : null;
+  return `<div class="rstats">
+    <div class="sh"><span class="us">${t('us')}</span><span class="them">${t('them')}</span></div>
+    ${row(t('stGames'), a.games, b.games)}
+    ${row(t('rowCan'), real[0] + suja[0], real[1] + suja[1])}
+    ${row(t('stBiggest'), a.biggest, b.biggest)}
+    ${row(t('stCards'), a.cardsOnTable, b.cardsOnTable)}
+    ${row(t('stPickups'), a.pickups, b.pickups)}
+    ${row(t('stPile'), a.pileCards, b.pileCards)}
+    ${row(t('stRed3'), a.red3, b.red3)}
+    ${row(t('stWilds'), a.wilds, b.wilds)}
+    ${best && best.n ? `<div class="mvp">★ ${esc(t('stMvp'))}: <b>${esc(seatName(best.i))}</b> · ${t('stCardsN', best.n)}</div>` : ''}
+    <div class="note">${esc(t('stStock', st.stockLeft))}${match.len > 1 ? ' · ' + esc(t('stMatch', match.wins[0], match.wins[1])) : ''}</div>
+  </div>`;
+}
 function showRoundEnd() {
   if (!S || S.phase !== 'over') return;
   const sc = S.over.score;
@@ -592,8 +728,8 @@ function showRoundEnd() {
   if (matchOver) { const w = match.wins[0] >= need; headline = t(w ? 'wonMatch' : 'lostMatch'); cls = w ? 'win' : 'lose'; }
   else if (diff > 0) { headline = t('wonRound'); cls = 'win'; }
   else if (diff < 0) { headline = t('lostRound'); cls = 'lose'; }
-  if (cls && !soundedOver) { soundedOver = true; play(cls); }
-  else headline = t('tieRound');
+  if (!cls) headline = t('tieRound');
+  if (cls && !soundedOver) { soundedOver = true; play(cls); if (cls === 'win') { confetti(matchOver ? 150 : 90); setTimeout(() => play('confetti'), 120); } }
   const why = S.over.reason === 'out' ? t('r_out', seatName(S.over.out)) : S.over.reason === 'stock' ? t('r_stock') : t('r_cap');
   const fmt = (v) => (v > 0 ? '+' + v : String(v));
   const cell = (v) => `<td class="${v < 0 ? 'neg' : ''}">${fmt(v)}</td>`;
@@ -606,7 +742,11 @@ function showRoundEnd() {
       <div class="body">
         <div class="big-win ${cls}">${headline}</div>
         <div class="sub">${esc(why)}${match.len > 1 ? ' ' + t('score', match.wins[0], match.wins[1]) : ''}</div>
-        <table class="sc">
+        <div class="seg tabs" role="tablist">
+          <button data-act="rtab" data-v="score" aria-pressed="${roundTab === 'score'}">${t('tabScore')}</button>
+          <button data-act="rtab" data-v="stats" aria-pressed="${roundTab === 'stats'}">${t('tabStats')}</button>
+        </div>
+        ${roundTab === 'stats' ? statsHTML(sc) : `<table class="sc">
           <tr><th></th><th>${t('us')}</th><th>${t('them')}</th></tr>
           ${row(t('rowMelds'), sc[0].meldPts, sc[1].meldPts)}
           ${row(t('rowCan'), sc[0].canBonus, sc[1].canBonus, canSub(sc[0]), canSub(sc[1]))}
@@ -615,7 +755,7 @@ function showRoundEnd() {
           ${row(t('rowMorto'), sc[0].mortoPenalty, sc[1].mortoPenalty, '', '', false)}
           ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
           <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
-        </table>
+        </table>`}
         ${matchOver
           ? `<div class="row"><button class="btn green" data-act="again">${t('newMatch')}</button><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="tomenu">${t('toMenu')}</button></div>`
           : `<button class="btn green big" data-act="next">${t('nextRound')}</button>`}
@@ -624,6 +764,7 @@ function showRoundEnd() {
 }
 
 Object.assign(actions, {
+  rtab(el) { roundTab = el.dataset.v; showRoundEnd(); },
   level(el) { settings.level = el.dataset.v; saveSettings(); showTitle(); },
   len(el) { settings.len = Number(el.dataset.v); saveSettings(); showTitle(); },
   big(el) { settings.big = el.dataset.v === '1'; saveSettings(); document.documentElement.classList.toggle('big', settings.big); refreshAll(); },
