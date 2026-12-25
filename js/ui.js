@@ -3,7 +3,7 @@ import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as E from './engine.js';
 import { aiAct, hint as aiHint } from './ai.js';
-import { t, setLang } from './i18n.js';
+import { t, setLang } from './i18n.js?v=2';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
