@@ -225,7 +225,7 @@ export function scoreRound(st, final = false) {
     for (const m of st.melds[t]) {
       for (const x of m.cards) meldPts += points(x.c);
       if (isCanastra(m)) {
-        if (isClean(m)) { canBonus += 500; nReal++; } else { canBonus += 100; nSuja++; }
+        if (isClean(m)) { canBonus += 500; nReal++; } else { canBonus += 300; nSuja++; }
       }
     }
     const n3 = st.red3[t].length;

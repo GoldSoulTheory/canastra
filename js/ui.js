@@ -13,18 +13,19 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
-const defaults = { sound: true, lang: 'pt', big: false, speed: 'normal', level: 'medium', len: 1, sort: 'suit' };
+const defaults = { sound: true, lang: 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit' };
+const TARGET = 3000;
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 setEnabled(settings.sound);
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
 function saveGame() { if (S) localStorage.setItem('canastra.save', JSON.stringify({ S, match })); }
-function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); return d && d.S && d.match ? d : null; }
+function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; return d && d.S && d.match ? d : null; }
 function clearSave() { localStorage.removeItem('canastra.save'); }
 
 // ------------------------------------------------------------ game state
 let S = null;          // the round
-let match = null;      // { level, len, wins:[0,0], round, starter, counted }
+let match = null;      // { level, total:[0,0], round, starter, counted }
 let sel = new Set();   // selected card ids
 let undoStack = [];
 let fresh = new Set(); // cards that just arrived in your hand
@@ -38,10 +39,10 @@ let zonePrev = {}, zoneNow = {};
 let toastTimer = null;
 let shine = null;      // { team, idx }: the game that just became a canastra
 let dealing = false;   // a fresh round: the hand flies in
+let openGames = new Set(); // long games the player tapped open: 'team:idx'
 let pulses = [];       // piles to bump after the next render
 let lastScore = null;
 let roundTab = 'score';
-let openGames = new Set(); // games the player tapped open: 'team:idx'
 
 const seatName = (s) => (s === 0 ? t('you') : t('seat' + s));
 const rankLabel = (r) => (r === 'T' ? '10' : r);
@@ -123,21 +124,23 @@ function statusMsg(opts) {
 
 function renderHead() {
   const live = E.liveScore(S);
-  const chip = match.len === 1 ? t('bestOf', 1) : `${t('round', match.round)} · ${t('bestOf', match.len)} · ${match.wins[0]}–${match.wins[1]}`;
-  const bump = (i) => (lastScore && lastScore[i] !== live[i].total ? ' bump' : '');
+  const chip = `${t('round', match.round)} · ${t('toScore', TARGET)}`;
+  const total = [0, 1].map((i) => match.total[i] + (match.counted ? 0 : live[i].total));
+  const bump = (i) => (lastScore && lastScore[i] !== total[i] ? ' bump' : '');
   const bumps = [bump(0), bump(1)];
-  lastScore = [live[0].total, live[1].total];
+  lastScore = total;
   $('head').innerHTML = `
     <div class="brand">Canastra<small>${t('tagline')}</small></div>
     <div class="scorebox"><span class="chip">${esc(chip)}</span>
       <div class="score" aria-label="${t('us')} / ${t('them')}">
-        <div class="us"><span>${t('us')}</span><b class="${bumps[0]}">${live[0].total}</b></div>
-        <div class="them"><span>${t('them')}</span><b class="${bumps[1]}">${live[1].total}</b></div>
+        <div class="us"><span>${t('us')}</span><b class="${bumps[0]}">${total[0]}</b></div>
+        <div class="them"><span>${t('them')}</span><b class="${bumps[1]}">${total[1]}</b></div>
       </div></div>
     <div class="tools">
       <div class="seg" role="group" aria-label="Idioma / Language">
         <button data-act="lang" data-v="pt" aria-pressed="${settings.lang === 'pt'}">PT</button>
         <button data-act="lang" data-v="en" aria-pressed="${settings.lang === 'en'}">EN</button>
+        <button data-act="lang" data-v="es" aria-pressed="${settings.lang === 'es'}">SPA</button>
       </div>
       <button class="round${settings.sound ? '' : ' off'}" data-act="sound" aria-pressed="${settings.sound}" aria-label="${t('sound')}"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${settings.sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>' : '<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}</svg></button>
       <button class="round" data-act="menu" aria-label="${t('menu')}"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -151,20 +154,28 @@ function playerTag(seat, extra = '') {
 }
 function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
 
+// Games run downward: one row per card, each showing its rank and suit in full.
+function meldCard(x, zone, last) {
+  const c = x.c;
+  (zoneNow[zone] ||= new Set()).add(c.id);
+  const enter = animate && !(zonePrev[zone] && zonePrev[zone].has(c.id)) ? ' enter' : '';
+  const cls = x.wild ? ' wild' : c.s === 'H' || c.s === 'D' ? ' red' : '';
+  const face = x.wild ? `<b>${posLabel(x.pos)}</b><em>★</em>` : `<b>${rankLabel(c.r)}</b>${use(SUIT_ID[c.s])}`;
+  return `<div class="mc${cls}${last ? ' last' : ''}${enter}" aria-label="${esc(cardName(c))}">${face}</div>`;
+}
 function meldHTML(m, team, idx, opts) {
-  const open = openGames.has(team + ':' + idx);
-  const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
+  const n = m.cards.length;
+  const rows = m.cards.map((x, i) => meldCard(x, team === 0 ? 'our' : 'their', i === n - 1));
+  // the "more" row stands in for the middle cards when a long game doesn't fit its box
+  rows.splice(1, 0, `<div class="mc more">⋯ ${n}</div>`);
+  const key = team + ':' + idx;
+  const cards = rows.join('');
   const target = team === 0 && opts && opts.addTo.includes(idx);
-  const hinted = team === 0 && hintState && hintState.type === 'add' && hintState.idx === idx;
   const can = E.isCanastra(m);
   const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
-  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
-    : ppMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
-  const n = m.cards.length;
-  const wide = ppMode();
-  const vis = !wide ? 0.3 : open ? 0.36 : n <= 5 ? 0.2 : n <= 8 ? 0.17 : 0.15;
+  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"` : '';
   const shiny = shine && shine.team === team && shine.idx === idx;
-  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis}">${cards}</div>${badge}</div>`;
+  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}${can ? ' can' : ''}" ${attrs}><div class="meld" data-n="${n}" data-key="${key}">${cards}</div>${badge}</div>`;
 }
 
 function mortoChip(team) {
@@ -172,25 +183,40 @@ function mortoChip(team) {
 }
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
 
-// Wide screens show every player's own games next to their name; phones sideways/portrait keep the two team panels.
-// One box per player only when the screen really has room: estimate how tall a games box would be from the space left under the header and above the hand.
+// Tablets and computers give every player a box of their own; phones keep one panel per team.
 function ppMode() {
-  if (window.innerWidth < 700) return false;
-  const headH = ($('head') && $('head').offsetHeight) || 64, dockH = ($('dock') && $('dock').offsetHeight) || 170;
-  const boxH = (window.innerHeight - headH - dockH - 40 - 115 - 80 - 36) / 2;
-  return boxH >= 195;
+  return window.innerWidth >= 700 && window.innerHeight >= 520;
 }
-// Size the cards in the games boxes from the real box height so a 7-card game always fits.
+// Pick a readable row height for each games box. A game too long for it shows its ends (and any wild); tap it to see every card.
 function fitGames() {
-  const tb = $('table');
-  if (!tb || !tb.classList.contains('pp')) return;
-  const boxes = [...tb.querySelectorAll('.s-t .box, .s-m .box')];
-  if (!boxes.length) return;
-  const h = Math.min(...boxes.map((b) => b.clientHeight)) - 46; // inner height (padding + badge)
-  const cw = h / (1.4 * (1 + 6 * 0.17));
-  const wcap = window.innerWidth * (settings.big ? 0.084 : 0.074);
-  const mc = Math.max(44, Math.min(cw, wcap, settings.big ? 108 : 100));
-  tb.style.setProperty('--mc', mc.toFixed(1) + 'px');
+  const big = !!settings.big;
+  const roomy = ppMode() && window.innerHeight > window.innerWidth;
+  const minS = ppMode() ? (big ? 18 : 16) : 15;
+  const maxS = roomy ? (big ? 34 : 30) : big ? 28 : 24;
+  for (const box of document.querySelectorAll('#table .seat .box, #table .panel')) {
+    const melds = [...box.querySelectorAll('.meld')];
+    if (!melds.length) continue;
+    const cs = getComputedStyle(box);
+    const head = box.querySelector('h3');
+    const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (head ? head.offsetHeight + 8 : 0)
+      - (box.querySelector('.badge') ? box.querySelector('.badge').offsetHeight + 4 : 4);
+    const longest = Math.max(...melds.map((m) => Number(m.dataset.n)));
+    let strip = Math.max(minS, Math.min(maxS, Math.floor(room / (Math.min(longest, 7) + 0.35))));
+    const apply = () => {
+      box.style.setProperty('--strip', strip + 'px');
+      for (const m of melds) {
+        const long = (Number(m.dataset.n) + 0.35) * strip > room;
+        const open = openGames.has(m.dataset.key);
+        m.classList.toggle('short', long && !open);
+        const wrap = m.parentElement;
+        if (long && wrap.dataset.act !== 'meld') Object.assign(wrap.dataset, { act: 'expand', key: m.dataset.key });
+        if (long && wrap.dataset.act === 'expand') { wrap.setAttribute('role', 'button'); wrap.tabIndex = 0; wrap.setAttribute('aria-expanded', open); }
+      }
+    };
+    apply();
+    // too many games for the box: shrink a little before letting it scroll
+    while (box.scrollHeight > box.clientHeight && strip > minS) { strip -= 1; apply(); }
+  }
 }
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
 function seatPts(seat) {
@@ -199,7 +225,7 @@ function seatPts(seat) {
   for (const m of S.melds[team]) {
     if (ownerOf(m, team) !== seat) continue;
     for (const x of m.cards) p += points(x.c);
-    if (E.isCanastra(m)) p += E.isClean(m) ? 500 : 100;
+    if (E.isCanastra(m)) p += E.isClean(m) ? 500 : 300;
   }
   return p;
 }
@@ -220,7 +246,7 @@ function renderTablePP(opts) {
   const fan = n
     ? `<div class="fan">${S.discard.slice(-5).map((c) => cardHTML(c, { zone: 'disc' })).join('')}</div>`
     : '<div class="slot"></div>';
-  $('table').className = 'table pp';
+  $('table').className = 'table pp ' + (window.innerHeight > window.innerWidth ? 'port' : 'land');
   $('table').innerHTML = `
     ${seatHTML(2, 's-t', opts)}
     ${seatHTML(1, 's-l', opts)}
@@ -309,6 +335,8 @@ function renderDock(opts) {
       <div class="grp sec">
         <button class="btn ghost small" data-act="undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
         <button class="btn ghost small" data-act="hint" ${mine ? '' : 'disabled'}>${t('hint')}</button>
+      </div>
+      <div class="grp mid">
         <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
       </div>
       <div class="hand" id="hand">${hand}</div>
@@ -362,7 +390,7 @@ function render() {
   shine = null; dealing = false;
   for (const sel2 of pulses.splice(0)) { const el = document.querySelector(sel2); if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
   document.documentElement.classList.toggle('big', !!settings.big);
-  document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : 'en';
+  document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : settings.lang;
 }
 
 // ------------------------------------------------------------ messages
@@ -449,9 +477,9 @@ function drainEvents(human) {
 }
 
 // ------------------------------------------------------------ flow
-function startMatch(level, len) {
-  settings.level = level; settings.len = len; saveSettings();
-  match = { level, len, wins: [0, 0], round: 1, starter: 0, counted: false };
+function startMatch(level) {
+  settings.level = level; saveSettings();
+  match = { level, total: [0, 0], round: 1, starter: 0, counted: false };
   startRound();
 }
 function startRound() {
@@ -629,7 +657,7 @@ function closeOverlay() {
   paused = false;
 }
 const seg = (act, items, cur) => `<div class="seg" role="group">${items.map(([v, label]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${esc(label)}</button>`).join('')}</div>`;
-const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN']], settings.lang);
+const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'SPA']], settings.lang);
 
 function showTitle() {
   const save = loadGame();
@@ -641,7 +669,7 @@ function showTitle() {
       <div class="suitrow"><span class="r">♥</span><span>♠</span><span class="r">♦</span><span>♣</span></div>
       <div class="box">
         <div><h4>${t('difficulty')}</h4>${seg('level', [['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]], settings.level)}<div class="desc">${lvDesc}</div></div>
-        <div><h4>${t('match')}</h4>${seg('len', [[1, t('bestOf', 1)], [3, t('bestOf', 3)], [5, t('bestOf', 5)]], settings.len)}</div>
+        <div class="desc">${t('gameTo', TARGET)}</div>
         <button class="btn green big" data-act="play">${t('play')}</button>
         ${canContinue ? `<button class="btn blue" data-act="continue">${t('continueGame')}</button>` : ''}
         <button class="btn ghost" data-act="how-title">${t('howTo')}</button>
@@ -704,8 +732,8 @@ function onRoundOver() {
   if (!match.counted) {
     match.counted = true;
     const sc = S.over.score;
-    if (sc[0].total > sc[1].total) match.wins[0]++;
-    else if (sc[1].total > sc[0].total) match.wins[1]++;
+    match.total[0] += sc[0].total;
+    match.total[1] += sc[1].total;
     saveGame();
   }
   render();
@@ -734,17 +762,17 @@ function statsHTML(sc) {
     ${row(t('stRed3'), a.red3, b.red3)}
     ${row(t('stWilds'), a.wilds, b.wilds)}
     ${best && best.n ? `<div class="mvp">★ ${esc(t('stMvp'))}: <b>${esc(seatName(best.i))}</b> · ${t('stCardsN', best.n)}</div>` : ''}
-    <div class="note">${esc(t('stStock', st.stockLeft))}${match.len > 1 ? ' · ' + esc(t('stMatch', match.wins[0], match.wins[1])) : ''}</div>
+    <div class="note">${esc(t('stStock', st.stockLeft))} · ${esc(t('stMatch', match.total[0], match.total[1]))}</div>
   </div>`;
 }
 function showRoundEnd() {
   if (!S || S.phase !== 'over') return;
   const sc = S.over.score;
-  const need = Math.ceil(match.len / 2);
-  const matchOver = match.wins[0] >= need || match.wins[1] >= need;
+  const [us, them] = match.total;
+  const matchOver = Math.max(us, them) >= TARGET && us !== them;
   const diff = sc[0].total - sc[1].total;
   let headline, cls = '';
-  if (matchOver) { const w = match.wins[0] >= need; headline = t(w ? 'wonMatch' : 'lostMatch'); cls = w ? 'win' : 'lose'; }
+  if (matchOver) { const w = us > them; headline = t(w ? 'wonMatch' : 'lostMatch'); cls = w ? 'win' : 'lose'; }
   else if (diff > 0) { headline = t('wonRound'); cls = 'win'; }
   else if (diff < 0) { headline = t('lostRound'); cls = 'lose'; }
   if (!cls) headline = t('tieRound');
@@ -760,7 +788,7 @@ function showRoundEnd() {
       <header><h2>${t('roundOver')}</h2></header>
       <div class="body">
         <div class="big-win ${cls}">${headline}</div>
-        <div class="sub">${esc(why)}${match.len > 1 ? ' ' + t('score', match.wins[0], match.wins[1]) : ''}</div>
+        <div class="sub">${esc(why)}</div>
         <div class="seg tabs" role="tablist">
           <button data-act="rtab" data-v="score" aria-pressed="${roundTab === 'score'}">${t('tabScore')}</button>
           <button data-act="rtab" data-v="stats" aria-pressed="${roundTab === 'stats'}">${t('tabStats')}</button>
@@ -774,6 +802,7 @@ function showRoundEnd() {
           ${row(t('rowMorto'), sc[0].mortoPenalty, sc[1].mortoPenalty, '', '', false)}
           ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
           <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
+          <tr class="game"><td>${t('rowGame')} (${t('toScore', TARGET)})</td><td>${us}</td><td>${them}</td></tr>
         </table>`}
         ${matchOver
           ? `<div class="row"><button class="btn green" data-act="again">${t('newMatch')}</button><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="tomenu">${t('toMenu')}</button></div>`
@@ -785,11 +814,10 @@ function showRoundEnd() {
 Object.assign(actions, {
   rtab(el) { roundTab = el.dataset.v; showRoundEnd(); },
   level(el) { settings.level = el.dataset.v; saveSettings(); showTitle(); },
-  len(el) { settings.len = Number(el.dataset.v); saveSettings(); showTitle(); },
   big(el) { settings.big = el.dataset.v === '1'; saveSettings(); document.documentElement.classList.toggle('big', settings.big); refreshAll(); },
   soundset(el) { settings.sound = el.dataset.v === '1'; setEnabled(settings.sound); saveSettings(); openMenu(); play('bonus'); },
   speed(el) { settings.speed = el.dataset.v; saveSettings(); openMenu(); },
-  play() { startMatch(settings.level, settings.len); },
+  play() { startMatch(settings.level); },
   continue() {
     const d = loadGame();
     if (!d) return;
@@ -803,7 +831,7 @@ Object.assign(actions, {
   newgame() { confirmNew(); },
   leave() { runId++; S = null; clearSave(); showTitle(); },
   next() { match.round++; match.starter = (match.starter + 1) % 4; startRound(); },
-  again() { startMatch(match.level, match.len); },
+  again() { startMatch(match.level); },
   tomenu() { runId++; S = null; clearSave(); showTitle(); },
 });
 

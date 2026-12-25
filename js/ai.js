@@ -1,7 +1,7 @@
 // Computer players. Three levels: 'easy', 'medium', 'hard'.
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import {
-  enumerateMelds, extendMeld, isCanastra, pileCheck, actDraw, actTakePile, actMeld, actAdd, actDiscard,
+  enumerateMelds, extendMeld, isCanastra, isClean, pileCheck, actDraw, actTakePile, actMeld, actAdd, actDiscard,
 } from './engine.js';
 
 const wildCount = (m) => m.cards.filter((x) => x.wild).length;
@@ -15,22 +15,46 @@ function wildAllowed(level, kind, resulting, handLeft, mustHit) {
   return resulting.cards.length >= 7; // adding a wild: only to finish a canastra
 }
 
+// Cards to try adding together: one at a time, plus pairs (a card that bridges a gap and the one after it).
+function additions(hand, m, level) {
+  const list = hand.map((c) => [c]);
+  if (level === 'easy') return list;
+  const useful = hand.filter((c) => isWild(c) || c.s === m.suit);
+  for (let i = 0; i < useful.length; i++) for (let j = i + 1; j < useful.length; j++) list.push([useful[i], useful[j]]);
+  return list;
+}
+
 function extCandidates(st, level) {
   const seat = st.turn, t = seat % 2, hand = st.hands[seat];
   const out = [];
   st.melds[t].forEach((m, idx) => {
-    for (const c of hand) {
-      const r = extendMeld(m, [c]);
+    for (const cards of additions(hand, m, level)) {
+      const r = extendMeld(m, cards);
       if (!r) continue;
       const addsWild = wildCount(r) > wildCount(m);
-      const mustHit = st.mustUse === c.id;
-      if (addsWild && !wildAllowed(level, 'ext', r, hand.length - 1, mustHit)) continue;
+      // never dirty a clean canastra, whatever the level
+      if (addsWild && isCanastra(m) && isClean(m)) continue;
+      const ids = cards.map((c) => c.id);
+      const mustHit = st.mustUse != null && ids.includes(st.mustUse);
+      if (addsWild && !wildAllowed(level, 'ext', r, hand.length - cards.length, mustHit)) continue;
       const makesCan = r.cards.length >= 7 && m.cards.length < 7;
-      const score = (mustHit ? 1000 : 0) + (makesCan ? 100 : 0) + (addsWild ? -20 : 10) + m.cards.length;
-      out.push({ idx, ids: [c.id], score });
+      const score = (mustHit ? 1000 : 0) + (makesCan ? 100 : 0) + (addsWild ? -20 : 10) + m.cards.length + (cards.length - 1);
+      out.push({ idx, ids, score });
     }
   });
   return out.sort((a, b) => b.score - a.score);
+}
+
+// Would this new game sit right next to (or on top of) one the team already has in that suit?
+// Then it is better to keep the cards and join them to that one when the missing card shows up.
+function crowdsOwnGame(st, meld) {
+  const lo = meld.cards[0].pos, hi = meld.cards[meld.cards.length - 1].pos;
+  return st.melds[st.turn % 2].some((m) => {
+    if (m.suit !== meld.suit) return false;
+    const gap = Math.max(lo - m.cards[m.cards.length - 1].pos, m.cards[0].pos - hi) - 1;
+    if (gap < 0) return meld.cards.length < 5; // overlapping: only worth it if already long
+    return gap <= 2;
+  });
 }
 
 function newCandidates(st, level) {
@@ -41,6 +65,8 @@ function newCandidates(st, level) {
     const hasWild = wildCount(e.meld) > 0;
     const mustHit = st.mustUse != null && ids.includes(st.mustUse);
     if (hasWild && !wildAllowed(level, 'new', e.meld, hand.length - ids.length, mustHit)) continue;
+    const emptying = hand.length - ids.length <= 1; // going for the dead hand or going out
+    if (level !== 'easy' && !mustHit && !emptying && e.meld.cards.length < 7 && crowdsOwnGame(st, e.meld)) continue;
     out.push({ ids, score: (mustHit ? 1000 : 0) + e.meld.cards.length * 10 - (hasWild ? 15 : 0) });
   }
   return out.sort((a, b) => b.score - a.score);
