@@ -154,28 +154,20 @@ function playerTag(seat, extra = '') {
 }
 function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
 
-// Games run downward: one row per card, each showing its rank and suit in full.
-function meldCard(x, zone, last) {
-  const c = x.c;
-  (zoneNow[zone] ||= new Set()).add(c.id);
-  const enter = animate && !(zonePrev[zone] && zonePrev[zone].has(c.id)) ? ' enter' : '';
-  const cls = x.wild ? ' wild' : c.s === 'H' || c.s === 'D' ? ' red' : '';
-  const face = x.wild ? `<b>${posLabel(x.pos)}</b><em>★</em>` : `<b>${rankLabel(c.r)}</b>${use(SUIT_ID[c.s])}`;
-  return `<div class="mc${cls}${last ? ' last' : ''}${enter}" aria-label="${esc(cardName(c))}">${face}</div>`;
-}
 function meldHTML(m, team, idx, opts) {
-  const n = m.cards.length;
-  const rows = m.cards.map((x, i) => meldCard(x, team === 0 ? 'our' : 'their', i === n - 1));
-  // the "more" row stands in for the middle cards when a long game doesn't fit its box
-  rows.splice(1, 0, `<div class="mc more">⋯ ${n}</div>`);
-  const key = team + ':' + idx;
-  const cards = rows.join('');
+  const open = openGames.has(team + ':' + idx);
+  const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
   const target = team === 0 && opts && opts.addTo.includes(idx);
+  const hinted = team === 0 && hintState && hintState.type === 'add' && hintState.idx === idx;
   const can = E.isCanastra(m);
   const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
-  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"` : '';
+  const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
+    : ppMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
+  const n = m.cards.length;
+  const wide = ppMode();
+  const vis = !wide ? 0.3 : open ? 0.36 : n <= 5 ? 0.2 : n <= 8 ? 0.17 : 0.15;
   const shiny = shine && shine.team === team && shine.idx === idx;
-  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}${can ? ' can' : ''}" ${attrs}><div class="meld" data-n="${n}" data-key="${key}">${cards}</div>${badge}</div>`;
+  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis}">${cards}</div>${badge}</div>`;
 }
 
 function mortoChip(team) {
@@ -183,40 +175,25 @@ function mortoChip(team) {
 }
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
 
-// Tablets and computers give every player a box of their own; phones keep one panel per team.
+// Wide screens show every player's own games next to their name; phones sideways/portrait keep the two team panels.
+// One box per player only when the screen really has room: estimate how tall a games box would be from the space left under the header and above the hand.
 function ppMode() {
-  return window.innerWidth >= 700 && window.innerHeight >= 520;
+  if (window.innerWidth < 700) return false;
+  const headH = ($('head') && $('head').offsetHeight) || 64, dockH = ($('dock') && $('dock').offsetHeight) || 170;
+  const boxH = (window.innerHeight - headH - dockH - 40 - 115 - 80 - 36) / 2;
+  return boxH >= 195;
 }
-// Pick a readable row height for each games box. A game too long for it shows its ends (and any wild); tap it to see every card.
+// Size the cards in the games boxes from the real box height so a 7-card game always fits.
 function fitGames() {
-  const big = !!settings.big;
-  const roomy = ppMode() && window.innerHeight > window.innerWidth;
-  const minS = ppMode() ? (big ? 18 : 16) : 15;
-  const maxS = roomy ? (big ? 34 : 30) : big ? 28 : 24;
-  for (const box of document.querySelectorAll('#table .seat .box, #table .panel')) {
-    const melds = [...box.querySelectorAll('.meld')];
-    if (!melds.length) continue;
-    const cs = getComputedStyle(box);
-    const head = box.querySelector('h3');
-    const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (head ? head.offsetHeight + 8 : 0)
-      - (box.querySelector('.badge') ? box.querySelector('.badge').offsetHeight + 4 : 4);
-    const longest = Math.max(...melds.map((m) => Number(m.dataset.n)));
-    let strip = Math.max(minS, Math.min(maxS, Math.floor(room / (Math.min(longest, 7) + 0.35))));
-    const apply = () => {
-      box.style.setProperty('--strip', strip + 'px');
-      for (const m of melds) {
-        const long = (Number(m.dataset.n) + 0.35) * strip > room;
-        const open = openGames.has(m.dataset.key);
-        m.classList.toggle('short', long && !open);
-        const wrap = m.parentElement;
-        if (long && wrap.dataset.act !== 'meld') Object.assign(wrap.dataset, { act: 'expand', key: m.dataset.key });
-        if (long && wrap.dataset.act === 'expand') { wrap.setAttribute('role', 'button'); wrap.tabIndex = 0; wrap.setAttribute('aria-expanded', open); }
-      }
-    };
-    apply();
-    // too many games for the box: shrink a little before letting it scroll
-    while (box.scrollHeight > box.clientHeight && strip > minS) { strip -= 1; apply(); }
-  }
+  const tb = $('table');
+  if (!tb || !tb.classList.contains('pp')) return;
+  const boxes = [...tb.querySelectorAll('.s-t .box, .s-m .box')];
+  if (!boxes.length) return;
+  const h = Math.min(...boxes.map((b) => b.clientHeight)) - 46; // inner height (padding + badge)
+  const cw = h / (1.4 * (1 + 6 * 0.17));
+  const wcap = window.innerWidth * (settings.big ? 0.084 : 0.074);
+  const mc = Math.max(44, Math.min(cw, wcap, settings.big ? 108 : 100));
+  tb.style.setProperty('--mc', mc.toFixed(1) + 'px');
 }
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
 function seatPts(seat) {
@@ -246,7 +223,7 @@ function renderTablePP(opts) {
   const fan = n
     ? `<div class="fan">${S.discard.slice(-5).map((c) => cardHTML(c, { zone: 'disc' })).join('')}</div>`
     : '<div class="slot"></div>';
-  $('table').className = 'table pp ' + (window.innerHeight > window.innerWidth ? 'port' : 'land');
+  $('table').className = 'table pp';
   $('table').innerHTML = `
     ${seatHTML(2, 's-t', opts)}
     ${seatHTML(1, 's-l', opts)}
@@ -335,8 +312,6 @@ function renderDock(opts) {
       <div class="grp sec">
         <button class="btn ghost small" data-act="undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
         <button class="btn ghost small" data-act="hint" ${mine ? '' : 'disabled'}>${t('hint')}</button>
-      </div>
-      <div class="grp mid">
         <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
       </div>
       <div class="hand" id="hand">${hand}</div>
