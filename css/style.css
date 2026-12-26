@@ -500,58 +500,8 @@ table.sc .neg{color:#b0123f}
   .player.side .backs .card:first-child{margin-top:0}
 }
 
-/* ---- v5: every player has their own games box (wide screens) ---- */
-.table.pp{grid-template-columns:minmax(190px,1fr) minmax(0,2.2fr) minmax(190px,1fr);grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);
-  grid-template-areas:"l t r" "l c r" "l m r";gap:10px 14px}
-.pp .s-t{grid-area:t}.pp .s-l{grid-area:l}.pp .s-r{grid-area:r}.pp .s-m{grid-area:m}.pp .s-c{grid-area:c;display:grid;place-items:center}
-.seat{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
-.seat .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
-.seat .stats{display:flex;flex-wrap:wrap;gap:4px 6px}
-.seat .stats .chip{background:rgba(0,0,0,.3);padding:1px 9px;border-radius:999px;box-shadow:none;font-weight:500;font-size:.8em;white-space:nowrap}
-.pp .backs{display:flex}
-.pp .backs .card{--cw:calc(var(--mw)*.5);margin-left:calc(var(--cw)*-.7)}
-.pp .backs .card:first-child{margin-left:0}
-.seat .box{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.4) transparent;border-radius:16px;padding:10px 12px 12px 20px;
-  background:var(--bg);box-shadow:inset 0 3px 10px rgba(0,0,0,.25),inset 6px 0 0 var(--ac)}
-.seat.us{--ac:#ffc83d;--bg:rgba(140,230,175,.2)}
-.seat.them{--ac:#ff6d97;--bg:rgba(0,0,0,.17)}
-.pp .s-l .meld .card,.pp .s-r .meld .card{--cw:calc(var(--mc)*.58);margin-left:calc(var(--cw)*-.62)}
-.pp .s-l .meld .card:first-child,.pp .s-r .meld .card:first-child{margin-left:0}
-.pp .s-l .meldrow,.pp .s-r .meldrow{gap:16px 12px}
-.pp .s-t .meld .card,.pp .s-t .theirs .meld .card{--cw:var(--mc)}
-.pp .s-t .who,.pp .s-m .who{justify-content:flex-start}
-.pp .tray{display:flex;width:auto;padding:22px clamp(12px,2vw,28px) 20px;gap:clamp(10px,1.6vw,22px)}
-.pp .tray .card{--cw:calc(var(--mw)*1.0)}
-.pp .tray .btn{padding:0 14px;min-height:48px;font-size:1em}
-.pp .meldrow{padding-top:2px}
-.pp .s-l .meld .card,.pp .s-r .meld .card{--cw:calc(var(--mc)*.72);margin-left:calc(var(--cw)*-.56)}
-.pp .s-l .meld,.pp .s-r .meld{padding-left:0}
-.pp .s-l .meldrow,.pp .s-r .meldrow{gap:18px 14px}
-.table.pp{--mc:clamp(46px,min(7.4vw,8.4vh),96px)}
-html.big .table.pp{--mc:clamp(54px,min(8.4vw,9.4vh),104px)}
-.pp .tray{padding:18px clamp(12px,2vw,28px) 16px}
-.pp .tray .card{--cw:calc(var(--mw)*.92)}
-.seat .box{padding-top:16px}
-.table.pp{grid-template-columns:minmax(170px,1fr) minmax(0,2.4fr) minmax(170px,1fr)}
-.pp .tray .pile.p1,.pp .tray .pile.p2,.pp #btnDraw,.pp #btnTake{order:0}
-.pp .tray .fan .card:nth-last-child(n+3){display:block}
-
-/* ---- v6: games run downward, see-through tray, flavor ---- */
-/* games run downward on wide screens only: phones keep them across because their panels are short */
-.pp .meld{flex-direction:column;padding:0}
-.pp .meld .card,.pp .s-l .meld .card,.pp .s-r .meld .card{margin-left:0!important}
-.pp .meld .card+.card{margin-top:calc(var(--cw)*1.4*(var(--vis,.3) - 1))}
-.pp .meldwrap{padding-bottom:12px}
-.pp .meld .card:first-child{margin-top:0}
-.pp .meldrow{gap:14px 16px}
-.pp .s-l .meldrow,.pp .s-r .meldrow{gap:14px 12px}
-.pp .badge{top:auto;bottom:-11px;right:auto;left:50%;transform:translateX(-50%)}
-.table.pp{--mc:clamp(44px,min(7.4vw,6.8vh),100px)}
-html.big .table.pp{--mc:clamp(50px,min(8.4vw,7.6vh),108px)}
-.seat .box{padding:18px 12px 12px 20px}
-
+/* see-through tray */
 .tray{background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);border:1.5px solid rgba(255,255,255,.3);box-shadow:none}
-.pp .tray{padding:36px clamp(12px,2vw,28px) 24px}
 .btn.gold{background:linear-gradient(#ffd45e,#e09b14);color:#3a2600}
 .hand .card.r3{box-shadow:0 0 0 3px #ffc83d,0 0 16px 4px rgba(255,200,61,.7);animation:r3glow 1.1s ease-in-out infinite alternate}
 @keyframes r3glow{from{box-shadow:0 0 0 3px #ffc83d,0 0 6px 1px rgba(255,200,61,.4)}to{box-shadow:0 0 0 3px #ffc83d,0 0 20px 7px rgba(255,200,61,.9)}}
@@ -581,7 +531,7 @@ html.big .table.pp{--mc:clamp(50px,min(8.4vw,7.6vh),108px)}
 
 /* little bounces */
 .pile.bump{animation:bump .32s ease-out}
-.seat .box.bump{animation:boxbump .4s ease-out}
+.strip .games.bump{animation:boxbump .4s ease-out}
 @keyframes bump{40%{transform:translateY(-7px) scale(1.05)}100%{transform:none}}
 @keyframes boxbump{40%{filter:brightness(1.18)}100%{filter:none}}
 .score b.bump{display:inline-block;animation:scorebump .6s ease-out}
@@ -614,23 +564,89 @@ html.big .table.pp{--mc:clamp(50px,min(8.4vw,7.6vh),108px)}
 .rstats .mvp{text-align:center;background:#fff6d9;border-radius:12px;padding:8px 10px;color:#3a2600}
 .rstats .note{text-align:center;color:#5b6962;font-size:.9em}
 
-.pp .meldwrap[data-act=expand]{cursor:pointer}
-.pp .meldwrap[data-act=expand]:hover{box-shadow:0 0 0 2px rgba(255,255,255,.45)}
-.pp .meld{transition:none}
-
-/* the tray can never poke out of its column; on narrower screens the buttons go under the piles */
-.table.pp{grid-template-columns:minmax(120px,1fr) minmax(min-content,2.4fr) minmax(120px,1fr)}
-@media (max-width:980px){
-  .pp .tray{display:grid;grid-template-columns:auto auto;justify-items:center;gap:14px 16px;padding:36px 18px 18px}
-  .pp .tray .pile.p1{order:1}.pp .tray .pile.p2{order:2}.pp #btnDraw{order:3}.pp #btnTake{order:4}
-  .pp .backs{display:none}
-}
-/* tablets on their side: games a touch smaller so a canastra row fits the panel */
-@media (orientation:landscape) and (max-height:860px) and (min-width:861px){
-  :root{--mc:clamp(46px,12.5vh,58px)}
-  html.big{--mc:clamp(50px,13.5vh,64px)}
-}
-
 /* rule update: game total row, small phones */
 table.sc tr.game td{font-weight:700;color:#1f7a46;border-bottom:0}
 @media (max-width:480px){.brand{display:none}header{justify-content:space-between}}
+
+/* ---------- tablets: four open strips, edge ribbons, thin bar (phones keep the panels above) ---------- */
+html.strips{--cw:clamp(52px,min(8vw,11.2vh),96px);--pc:clamp(54px,min(6.4vw,9vh),96px)}
+html.strips.big{--cw:clamp(60px,min(8vw,11.6vh),112px)}
+@media (orientation:portrait){html.strips,html.strips.big{--cw:clamp(74px,11vw,112px)}}
+html.strips #head{display:none}
+html.strips #app{grid-template-rows:minmax(0,1fr) auto}
+html.strips .table{margin:0;padding:0;border-radius:0;box-shadow:none;background:none;display:grid;gap:0;
+  grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+
+.felt{grid-column:2;grid-row:2;display:grid;min-width:0;min-height:0;
+  grid-template-columns:clamp(150px,18vw,260px) minmax(0,1fr) clamp(150px,18vw,260px);
+  grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"l t r" "l c r" "l m r";
+  border-radius:16px;overflow:hidden;background:var(--felt2)}
+.strip{position:relative;min-width:0;min-height:0;overflow:hidden;padding:8px}
+.s-l{grid-area:l}.s-t{grid-area:t}.s-m{grid-area:m}.s-r{grid-area:r}
+.s-t{background:var(--felt1)}.s-m{background:#35995f}.s-l,.s-r{background:var(--felt3)}
+.games{display:flex;flex-wrap:wrap;gap:8px 12px;align-content:flex-start;align-items:flex-start}
+.strip.across .games{flex-direction:column;flex-wrap:nowrap}
+.strip.across.packed .games{flex-direction:row;flex-wrap:wrap}
+
+html.strips .strip .meldwrap{padding:2px}
+html.strips .strip .meld{display:flex;padding:0}
+html.strips .strip .card{--cw:var(--mc,var(--pc));margin:0}
+html.strips .down .meld{flex-direction:column}
+html.strips .down .meld .card+.card{margin-top:calc(var(--cw)*1.4*(var(--vis,.22) - 1))}
+html.strips .down .meld .card:nth-child(2){margin-top:calc(var(--cw)*1.4*(var(--first,.22) - 1))}
+html.strips .across .meld .card+.card{margin-left:calc(var(--cw)*(var(--vis,.24) - 1))}
+html.strips .across .meld .card:nth-child(2){margin-left:calc(var(--cw)*(var(--first,.24) - 1))}
+/* the badge sits on its own game's last card, so it never covers a neighbour */
+.down .meldwrap{display:grid;justify-items:center}
+.down .meldwrap>*{grid-area:1/1}
+.strip .badge{font-size:.68em;padding:1px 7px}
+.down .badge{position:relative;inset:auto;transform:none;align-self:end;margin-bottom:2px}
+.across .badge{top:auto;right:2px;bottom:4px}
+.strip .meldwrap[data-act=expand]{cursor:pointer}
+.red3s{display:flex;padding:2px}
+html.strips .strip .red3s .card{--cw:calc(var(--mc,var(--pc))*.7)}
+.down .red3s{flex-direction:column}
+html.strips .down .red3s .card+.card{margin-top:calc(var(--cw)*-1.05)}
+html.strips .across .red3s .card+.card{margin-left:calc(var(--cw)*-.65)}
+
+/* centre: draw/lay down, stock, top of the pile, take/discard */
+.mid{grid-area:c;justify-self:center;align-self:center;display:flex;align-items:center;justify-content:center;gap:clamp(10px,1.6vw,24px);
+  margin:2px 8px;padding:6px clamp(10px,1.6vw,22px) 12px;border-radius:18px;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.3)}
+html.strips .mid .card{--cw:var(--pc)}
+/* older tablet rules reorder these two by id; in the centre they flank the piles */
+.mid #btnDraw,.mid #btnTake{order:0}
+html.strips .mid .btn{width:clamp(108px,11vw,168px);min-height:clamp(56px,9vh,80px);padding:4px 8px;white-space:normal;line-height:1.1}
+.mid .pile.emptypile .slot{width:var(--pc);height:calc(var(--pc)*1.4);border-radius:calc(var(--pc)*.1);border:3px dashed rgba(255,255,255,.6)}
+.mid .pile .count{bottom:-10px;text-align:center;line-height:1.1}
+.mid .pile .count small{display:block;font-size:.95em;font-weight:400;text-decoration:underline}
+
+/* ribbons on the screen edges, with the other hands peeking in */
+.edge{display:flex;align-items:center;min-width:0;min-height:0}
+.edge-t{grid-column:2;grid-row:1;flex-direction:column;gap:2px;padding-bottom:4px}
+.edge-l{grid-column:1;grid-row:1 / 3;gap:4px;padding-right:4px}
+.edge-r{grid-column:3;grid-row:1 / 3;gap:4px;padding-left:4px}
+.ribbon{display:flex;align-items:center;gap:14px;padding:3px 16px;border-radius:8px;white-space:nowrap;line-height:1.2;font-size:.95em;
+  background:var(--rb);color:var(--rt);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.ribbon.us{--rb:#f2b22e;--rt:#2e1e00}
+.ribbon.them{--rb:#c51a50;--rt:#fff}
+.ribbon b{font-weight:800}
+.ribbon.turn{box-shadow:0 0 0 3px #fff,0 0 18px 5px rgba(255,255,255,.65)}
+.ribbon .pts.bump{animation:scorebump .6s ease-out}
+.edge-l .ribbon,.edge-r .ribbon{writing-mode:vertical-rl;padding:16px 3px}
+.edge-l .ribbon{transform:rotate(180deg)}
+.peek{display:flex;overflow:hidden;flex:none}
+.peek .card{--cw:34px}
+.edge-t .peek{height:12px;align-items:flex-end}
+.edge-t .peek .card+.card{margin-left:-18px}
+.edge-l .peek,.edge-r .peek{width:12px;flex-direction:column}
+.edge-l .peek{align-items:flex-end}
+.edge-l .peek .card+.card,.edge-r .peek .card+.card{margin-top:-30px}
+
+/* bottom: one bar, the hand, your ribbon */
+html.strips .dock{padding:0 8px calc(4px + env(safe-area-inset-bottom));gap:0}
+.bar{width:100%;display:flex;align-items:center;gap:10px;min-height:52px;padding:3px 0}
+.bar .say{flex:1;min-width:0;text-align:center;font-weight:700;font-size:1.1em;line-height:1.15;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.bar .say small{display:block;font-weight:400;font-size:.85em}
+html.strips .bar .btn{box-shadow:0 3px 0 rgba(0,0,0,.25)}
+html.strips .hand{padding:14px 10px 4px;min-height:calc(var(--cw)*1.4 + 18px)}
+html.strips .toast{bottom:calc(var(--cw)*1.4 + 80px)}

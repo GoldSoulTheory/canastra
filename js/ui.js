@@ -101,34 +101,41 @@ function currentOptions() {
 function statusMsg(opts) {
   if (S.phase === 'over') return { main: t('roundOver'), sub: '' };
   if (!humanTurn()) {
-    return { main: t('turnOf', seatName(S.turn)), sub: turnLog.slice(-3).join(' · ') };
+    return { main: t('turnOf', seatName(S.turn)), sub: turnLog.slice(-3).join(' · '), brief: turnLog.slice(-1)[0] };
   }
   if (S.phase === 'draw') {
     if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
     const pc = E.pileCheck(S);
     if (pc.ok) return { main: t('yourTurn'), sub: t('subDraw') };
-    return { main: t('yourTurn'), sub: t('subDrawNoPile', t('why_' + pc.reason === 'why_phase' ? 'why_empty' : 'why_' + pc.reason)) };
+    const why = t('why_' + pc.reason === 'why_phase' ? 'why_empty' : 'why_' + pc.reason);
+    return { main: t('yourTurn'), sub: t('subDrawNoPile', why), brief: why };
   }
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
   if (!sel.size) {
-    if (mustCard) return { main: t('useTop'), sub: t('useTopSub', cardName(mustCard)) };
+    if (mustCard) return { main: t('useTop'), sub: t('useTopSub', cardName(mustCard)), brief: t('useTopSub', cardName(mustCard)) };
     return { main: t('selNone'), sub: t('selNoneSub') };
   }
   if (opts.newMeld) return { main: t('selMeld'), sub: t('selMeldSub') };
-  if (opts.addTo.length) return { main: t('selAdd'), sub: opts.addTo.length === 1 ? t('selAddOne') : t('selAddMany') };
+  if (opts.addTo.length === 1) return { main: t('selAdd'), sub: t('selAddOne') };
+  if (opts.addTo.length) return { main: t('selAdd'), sub: t('selAddMany'), brief: t('selAddMany') };
   if (sel.size === 1) return { main: t('selDiscard'), sub: t('selDiscardSub') };
   if (sel.size === 2) return { main: t('selMore'), sub: t('selMoreSub') };
   return { main: t('selBad'), sub: t('selBadSub') };
 }
 
-function renderHead() {
+const roundLine = () => `${t('round', match.round)} · ${t('toScore', TARGET)}`;
+// Both teams' running totals, and which of them just changed (so it can bounce).
+function scores() {
   const live = E.liveScore(S);
-  const chip = `${t('round', match.round)} · ${t('toScore', TARGET)}`;
   const total = [0, 1].map((i) => match.total[i] + (match.counted ? 0 : live[i].total));
-  const bump = (i) => (lastScore && lastScore[i] !== total[i] ? ' bump' : '');
-  const bumps = [bump(0), bump(1)];
+  const bumps = [0, 1].map((i) => (lastScore && lastScore[i] !== total[i] ? ' bump' : ''));
   lastScore = total;
+  return { total, bumps };
+}
+function renderHead() {
+  const chip = roundLine();
+  const { total, bumps } = scores();
   $('head').innerHTML = `
     <div class="brand">Canastra<small>${t('tagline')}</small></div>
     <div class="scorebox"><span class="chip">${esc(chip)}</span>
@@ -154,7 +161,7 @@ function playerTag(seat, extra = '') {
 }
 function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
 
-function meldHTML(m, team, idx, opts) {
+function meldHTML(m, team, idx, opts, across = false) {
   const open = openGames.has(team + ':' + idx);
   const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
   const target = team === 0 && opts && opts.addTo.includes(idx);
@@ -162,12 +169,15 @@ function meldHTML(m, team, idx, opts) {
   const can = E.isCanastra(m);
   const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
   const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
-    : ppMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
+    : stripsMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
   const n = m.cards.length;
-  const wide = ppMode();
-  const vis = !wide ? 0.3 : open ? 0.36 : n <= 5 ? 0.2 : n <= 8 ? 0.17 : 0.15;
+  // how much of each covered card shows
+  let vis = open ? 0.36 : across ? 0.24 : (n <= 5 ? 0.22 : 0.19);
+  // A game past 7 cards grows no longer: both ends stay readable and the middle closes up.
+  const first = vis;
+  if (stripsMode() && !open && n > 7) vis = (vis * 5) / (n - 2);
   const shiny = shine && shine.team === team && shine.idx === idx;
-  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis}">${cards}</div>${badge}</div>`;
+  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis};--first:${first}">${cards}</div>${badge}</div>`;
 }
 
 function mortoChip(team) {
@@ -175,79 +185,111 @@ function mortoChip(team) {
 }
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
 
-// Wide screens show every player's own games next to their name; phones sideways/portrait keep the two team panels.
-// One box per player only when the screen really has room: estimate how tall a games box would be from the space left under the header and above the hand.
-function ppMode() {
-  if (window.innerWidth < 700) return false;
-  const headH = ($('head') && $('head').offsetHeight) || 64, dockH = ($('dock') && $('dock').offsetHeight) || 170;
-  const boxH = (window.innerHeight - headH - dockH - 40 - 115 - 80 - 36) / 2;
-  return boxH >= 195;
-}
-// Size the cards in the games boxes from the real box height so a 7-card game always fits.
-function fitGames() {
-  const tb = $('table');
-  if (!tb || !tb.classList.contains('pp')) return;
-  const boxes = [...tb.querySelectorAll('.s-t .box, .s-m .box')];
-  if (!boxes.length) return;
-  const h = Math.min(...boxes.map((b) => b.clientHeight)) - 46; // inner height (padding + badge)
-  const cw = h / (1.4 * (1 + 6 * 0.17));
-  const wcap = window.innerWidth * (settings.big ? 0.084 : 0.074);
-  const mc = Math.max(44, Math.min(cw, wcap, settings.big ? 108 : 100));
-  tb.style.setProperty('--mc', mc.toFixed(1) + 'px');
-}
+// Tablets get the four open strips; phones (narrow, or short on their side) keep the two team panels.
+function stripsMode() { return window.innerWidth >= 700 && window.innerHeight >= 500; }
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
-function seatPts(seat) {
-  const team = seat % 2;
-  let p = 0;
-  for (const m of S.melds[team]) {
-    if (ownerOf(m, team) !== seat) continue;
-    for (const x of m.cards) p += points(x.c);
-    if (E.isCanastra(m)) p += E.isClean(m) ? 500 : 300;
+// All of a team's games sit in one strip: that of whoever on the team laid down first.
+const homeSeat = (team) => (S.melds[team].length ? ownerOf(S.melds[team][0], team) : team);
+// Size each strip's cards so every game in it is fully visible, never larger than the cards in hand.
+function fitGames() {
+  if (!stripsMode()) return;
+  const card = document.querySelector('#hand .card');
+  const max = card ? card.offsetWidth : 90;
+  for (const strip of document.querySelectorAll('.strip')) {
+    const items = [...strip.querySelectorAll('.games > *')];
+    strip.classList.remove('packed');
+    if (!items.length) continue;
+    const set = (w) => strip.style.setProperty('--mc', w.toFixed(1) + 'px');
+    const fits = () => items.every((el) => el.offsetLeft >= 0 && el.offsetTop >= 0
+      && el.offsetLeft + el.offsetWidth <= strip.clientWidth - 8 && el.offsetTop + el.offsetHeight <= strip.clientHeight - 8);
+    const biggest = () => {
+      let lo = 20, hi = max;
+      set(hi);
+      if (fits()) return hi;
+      while (hi - lo > 1) { const mid = (lo + hi) / 2; set(mid); if (fits()) lo = mid; else hi = mid; }
+      set(lo);
+      return lo;
+    };
+    const stacked = biggest();
+    // A crowded side strip may put short games side by side, if that keeps the cards bigger.
+    if (stacked < max * 0.8 && strip.classList.contains('across')) {
+      strip.classList.add('packed');
+      if (biggest() < stacked * 1.1) { strip.classList.remove('packed'); set(stacked); }
+    }
   }
-  return p;
 }
-function seatHTML(seat, cls, opts) {
+function ribbon(seat, sc) {
   const team = seat % 2;
-  const games = S.melds[team].map((m, i) => ({ m, i })).filter((x) => ownerOf(x.m, team) === seat);
-  const box = games.map((x) => meldHTML(x.m, team, x.i, team === 0 ? opts : null)).join('') || `<div class="empty-note">${t('noGames')}</div>`;
-  return `<section class="seat ${cls} ${team === 0 ? 'us' : 'them theirs'}">
-    <div class="who">${playerTag(seat)}<div class="stats"><span class="chip">${t('pts', seatPts(seat))}</span>${mortoChip(team)}${red3Chip(team)}</div>${seat === HUMAN ? '' : backs(S.hands[seat].length)}</div>
-    <div class="box"><div class="meldrow">${box}</div></div></section>`;
+  const turn = S.phase !== 'over' && S.turn === seat ? ' turn' : '';
+  return `<div class="ribbon ${team === 0 ? 'us' : 'them'}${turn}"><b>${esc(seatName(seat))}</b>`
+    + `<span class="pts${sc.bumps[team]}">${t('pts', sc.total[team])}</span><span>${t('cards', S.hands[seat].length)}</span>`
+    + `${S.mortoTaken[team] ? `<span>${t('mortoTaken')}</span>` : ''}</div>`;
 }
-function renderTablePP(opts) {
+function stripHTML(seat, cls, opts) {
+  const team = seat % 2;
+  const across = seat === 1 || seat === 3;
+  let games = '';
+  if (homeSeat(team) === seat) {
+    games = S.melds[team].map((m, i) => meldHTML(m, team, i, team === 0 ? opts : null, across)).join('');
+    if (S.red3[team].length) games += `<div class="red3s" aria-label="${t('red3', S.red3[team].length)}">${S.red3[team].map((c) => cardHTML(c, { zone: 'r3' + team })).join('')}</div>`;
+  }
+  return `<section class="strip ${cls} ${across ? 'across' : 'down'} ${team === 0 ? 'ours' : 'theirs-s'}"><div class="games">${games}</div></section>`;
+}
+// The two buttons by the piles: draw or take first, then lay down or discard.
+function actionState(opts) {
+  const mine = humanTurn();
+  const play = mine && S.phase === 'play';
+  const mustPending = play && S.mustUse != null && S.hands[HUMAN].some((c) => c.id === S.mustUse);
+  let mainLabel = t('meld'), mainOn = false;
+  let mainCls = 'green';
+  if (mine && sel.size && opts.red3) { mainLabel = t('layRed3'); mainOn = true; mainCls = 'gold'; }
+  else if (play && sel.size) {
+    if (opts.newMeld) { mainOn = true; }
+    else if (opts.addTo.length === 1) { mainLabel = t('addTo'); mainOn = true; }
+    else if (opts.addTo.length > 1) { mainLabel = t('addTo'); }
+  }
+  const discOn = play && sel.size === 1 && !mustPending && !opts.red3;
+  return { mine, play, mustPending, mainLabel, mainOn, mainCls, discOn };
+}
+function renderTableStrips(opts, sc) {
   const top = E.topCard(S);
   const n = S.discard.length;
+  const a = actionState(opts);
   const myDraw = humanTurn() && S.phase === 'draw';
   const pc = myDraw ? E.pileCheck(S) : { ok: false };
   const blocked = top && (isWild(top) || isBlack3(top));
-  const fan = n
-    ? `<div class="fan">${S.discard.slice(-5).map((c) => cardHTML(c, { zone: 'disc' })).join('')}</div>`
-    : '<div class="slot"></div>';
-  $('table').className = 'table pp';
+  const btn = (id, act, cls, label, on) => `<button class="btn ${cls}" id="${id}" data-act="${act}" ${on ? '' : 'disabled'}>${label}</button>`;
+  const left = a.play ? btn('btnMeld', 'main', a.mainCls, a.mainLabel, a.mainOn) : btn('btnDraw', 'draw', 'blue', t('draw'), myDraw);
+  const right = a.play ? btn('btnDisc', 'discard', 'pink', t('discardBtn'), a.discOn)
+    : a.mainCls === 'gold' ? btn('btnMeld', 'main', 'gold', a.mainLabel, true) : btn('btnTake', 'take', 'blue', t('take'), pc.ok);
+  const peek = (seat) => `<div class="peek">${Array(Math.min(S.hands[seat].length, 12)).fill(backHTML()).join('')}</div>`;
+  $('table').className = 'table strips';
   $('table').innerHTML = `
-    ${seatHTML(2, 's-t', opts)}
-    ${seatHTML(1, 's-l', opts)}
-    <section class="s-c"><div class="tray">
-      <button class="btn pink" id="btnDraw" data-act="draw" ${myDraw ? '' : 'disabled'}>${t('draw')}</button>
-      <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''}>
-        <span class="label">${t('stock')}</span>
-        <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
-        <span class="count">${S.stock.length}</span>
+    <div class="edge edge-t">${peek(2)}${ribbon(2, sc)}</div>
+    <div class="edge edge-l">${peek(1)}${ribbon(1, sc)}</div>
+    <div class="felt">
+      ${stripHTML(1, 's-l', opts)}
+      ${stripHTML(2, 's-t', opts)}
+      <div class="mid">
+        ${left}
+        <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''} aria-label="${t('stock')}">
+          <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
+          <span class="count">${S.stock.length}</span>
+        </div>
+        <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''} aria-label="${t('discard')}">
+          ${n ? cardHTML(top, { zone: 'disc' }) : '<div class="slot"></div>'}
+          ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
+          <span class="count">${t('cards', n)}${n > 1 ? `<small>${t('seeAll')}</small>` : ''}</span>
+        </div>
+        ${right}
       </div>
-      <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''}>
-        <span class="label">${t('discard')}</span>
-        ${fan}
-        ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
-        <span class="count">${t('cards', n)}${n > 1 ? ' · ' + t('seeAll') : ''}</span>
-      </div>
-      <button class="btn pink" id="btnTake" data-act="take" ${pc.ok ? '' : 'disabled'}>${t('take')}</button>
-    </div></section>
-    ${seatHTML(0, 's-m', opts)}
-    ${seatHTML(3, 's-r', opts)}`;
+      ${stripHTML(0, 's-m', opts)}
+      ${stripHTML(3, 's-r', opts)}
+    </div>
+    <div class="edge edge-r">${ribbon(3, sc)}${peek(3)}</div>`;
 }
 
 function renderTable(opts) {
-  if (ppMode()) return renderTablePP(opts);
   $('table').className = 'table';
   const top = E.topCard(S);
   const n = S.discard.length;
@@ -286,26 +328,19 @@ function renderTable(opts) {
     <section class="player side right">${playerTag(3)}${backs(S.hands[3].length)}</section>`;
 }
 
-function renderDock(opts) {
-  const m = statusMsg(opts);
-  const mine = humanTurn();
-  const play = mine && S.phase === 'play';
-  const mustPending = play && S.mustUse != null && S.hands[HUMAN].some((c) => c.id === S.mustUse);
-  let mainLabel = t('meld'), mainOn = false;
-  let mainCls = 'green';
-  if (mine && sel.size && opts.red3) { mainLabel = t('layRed3'); mainOn = true; mainCls = 'gold'; }
-  else if (play && sel.size) {
-    if (opts.newMeld) { mainOn = true; }
-    else if (opts.addTo.length === 1) { mainLabel = t('addTo'); mainOn = true; }
-    else if (opts.addTo.length > 1) { mainLabel = t('addTo'); }
-  }
-  const discOn = play && sel.size === 1 && !mustPending && !opts.red3;
-  const hand = sortedHand().map((c) => cardHTML(c, {
+function handHTML(mine, mustPending) {
+  return sortedHand().map((c) => cardHTML(c, {
     zone: 'hand', star: isWild(c), newTag: fresh.has(c.id) && fresh.size <= 2,
     cls: [isRed3(c) && mine ? 'r3' : '', sel.has(c.id) ? 'sel' : '', fresh.has(c.id) ? 'fresh' : '', mustPending && c.id === S.mustUse ? 'must' : '',
       hintState && hintState.ids && hintState.ids.includes(c.id) ? 'hint' : ''].join(' '),
     attrs: `data-act="card" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc(cardName(c))}"`,
   })).join('');
+}
+
+function renderDock(opts) {
+  const m = statusMsg(opts);
+  const { mine, play, mustPending, mainLabel, mainOn, mainCls, discOn } = actionState(opts);
+  const hand = handHTML(mine, mustPending);
   $('dock').innerHTML = `
     <div class="msg">${esc(m.main)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>
     <div class="handrow">
@@ -320,6 +355,20 @@ function renderDock(opts) {
         <button class="btn pink" data-act="discard" ${discOn ? '' : 'disabled'}>${t('discardBtn')}</button>
       </div>
     </div>`;
+}
+
+const MENU_ICON = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+function renderDockStrips(opts, sc) {
+  const m = statusMsg(opts);
+  const { mine, mustPending } = actionState(opts);
+  $('dock').innerHTML = `
+    <div class="bar">
+      ${ribbon(HUMAN, sc)}
+      <div class="say">${esc(m.main)}${m.brief ? `<small>${esc(m.brief)}</small>` : ''}</div>
+      <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
+      <button class="round" data-act="menu" aria-label="${t('menu')}">${MENU_ICON}</button>
+    </div>
+    <div class="hand" id="hand">${handHTML(mine, mustPending)}</div>`;
 }
 
 // Squeeze a big hand (after taking the pile) so every card's corner stays readable.
@@ -355,16 +404,25 @@ function render() {
   sel = new Set([...sel].filter((id) => S.hands[HUMAN].some((c) => c.id === id)));
   fresh = new Set([...fresh].filter((id) => S.hands[HUMAN].some((c) => c.id === id)));
   const opts = currentOptions();
-  renderHead();
-  renderTable(opts);
-  renderDock(opts);
+  const strips = stripsMode();
+  document.documentElement.classList.toggle('strips', strips);
+  document.documentElement.classList.toggle('big', !!settings.big);
+  if (strips) {
+    const sc = scores();
+    $('head').innerHTML = '';
+    renderDockStrips(opts, sc);
+    renderTableStrips(opts, sc);
+  } else {
+    renderHead();
+    renderTable(opts);
+    renderDock(opts);
+  }
   zonePrev = zoneNow;
   animate = true;
   fitHand();
   fitGames();
   shine = null; dealing = false;
   for (const sel2 of pulses.splice(0)) { const el = document.querySelector(sel2); if (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
-  document.documentElement.classList.toggle('big', !!settings.big);
   document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : settings.lang;
 }
 
@@ -428,7 +486,7 @@ function drainEvents(human) {
       if (ev.type === 'red3') { /* the button handler plays the animation */ }
       else if (ev.type === 'morto') { flash(t('f_morto')); play('bonus'); }
       else if ((ev.type === 'add' || ev.type === 'meld') && ev.canastra) { flash(t('f_canastra'), 1800); play('canastra'); shine = { team: ev.seat % 2, idx: ev.idx }; confetti(46); }
-      else if (ev.type === 'meld' || ev.type === 'add') pulses.push('.s-m .box');
+      else if (ev.type === 'meld' || ev.type === 'add') pulses.push('.strip.ours .games');
       else if (ev.type === 'discard') pulses.push('.pile.p2');
       continue;
     }
@@ -657,11 +715,16 @@ function showTitle() {
 }
 
 function openMenu() {
+  const { mine, play } = S ? actionState(currentOptions()) : {};
+  const turnTools = stripsMode() && S ? `<div class="note">${esc(roundLine())}</div>
+        <div class="row"><button class="btn blue" data-act="menu-undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
+        <button class="btn blue" data-act="menu-hint" ${mine ? '' : 'disabled'}>${t('hint')}</button></div>` : '';
   openOverlay('menu', `
     <div class="modal" role="dialog" aria-label="${t('menu')}">
       <header><h2>${t('menu')}</h2><button class="x" data-act="close" aria-label="${t('close')}">×</button></header>
       <div class="body">
         <button class="btn green" data-act="close">${t('resume')}</button>
+        ${turnTools}
         <div class="row"><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="how-menu">${t('howTo')}</button>
         <button class="btn pink" data-act="newgame">${t('newGame')}</button></div>
         <div><h4>${t('language')}</h4>${langSeg()}</div>
@@ -802,6 +865,8 @@ Object.assign(actions, {
   'how-title'() { openHow('title'); },
   'how-menu'() { openHow('menu'); },
   'how-back'() { if (howReturn === 'title') showTitle(); else openMenu(); },
+  'menu-undo'() { closeOverlay(); actions.undo(); },
+  'menu-hint'() { closeOverlay(); render(); actions.hint(); },
   close() { if (overlayKind === 'round') return; closeOverlay(); if (S) render(); },
   newgame() { confirmNew(); },
   leave() { runId++; S = null; clearSave(); showTitle(); },
@@ -811,7 +876,7 @@ Object.assign(actions, {
 });
 
 // ------------------------------------------------------------ events
-const OWN_SOUND = new Set(['card', 'draw', 'take', 'main', 'meld', 'discard', 'undo', 'sound']);
+const OWN_SOUND = new Set(['card', 'draw', 'take', 'main', 'meld', 'discard', 'undo', 'menu-undo', 'sound']);
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
