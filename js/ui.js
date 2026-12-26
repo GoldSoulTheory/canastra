@@ -78,7 +78,7 @@ function cardHTML(c, o = {}) {
   const file = c.r === 'JK' ? (c.id % 2 ? 'Joker1' : 'Joker2') : (c.r === 'T' ? '10' : c.r) + c.s;
   const label = c.r === 'JK' ? '' : rankLabel(c.r);
   const idx = c.r === 'JK' ? '' : `<div class="idx"><b>${label}</b>${use(SUIT_ID[c.s])}</div>`;
-  return `<div class="${cls.join(' ')} pic${c.r === 'JK' ? ' joker' : ''}" ${attrs}><img src="cards/${file}.svg" alt="" draggable="false">${tag}</div>`;
+  return `<div class="${cls.join(' ')} pic${c.r === 'JK' ? ' joker' : ''}" ${attrs}><img src="cards/${file}.svg" alt="" draggable="false">${o.zone === 'our' || o.zone === 'r30' ? `<img class="bold" src="cards/${file}.svg" alt="" draggable="false">` : ''}${tag}</div>`;
 }
 const backHTML = () => '<div class="card back"></div>';
 
@@ -267,7 +267,7 @@ function renderTableStrips(opts, sc) {
   $('table').innerHTML = `
     <div class="edge edge-t">${peek(2)}${ribbon(2, sc)}</div>
     <div class="edge edge-l">${peek(1)}${ribbon(1, sc)}</div>
-    <div class="felt">
+    <div class="felt${S.melds[0].length ? (homeSeat(0) === 2 ? ' ours-top' : ' ours-low') : ''}">
       ${stripHTML(1, 's-l', opts)}
       ${stripHTML(2, 's-t', opts)}
       <div class="mid">

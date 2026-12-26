@@ -309,6 +309,11 @@ table.sc .neg{color:#b0123f}
 .card.pic{background:#fff;border-radius:calc(var(--cw)*.09);overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .card.pic>img{inset:calc(var(--cw)*.05);width:calc(100% - var(--cw)*.1);height:calc(100% - var(--cw)*.1);filter:none}
 
+/* our table cards: the corners drawn a second time, a hair to the side, so the thin numbers read bolder */
+.card.pic{isolation:isolate}
+.card.pic>img.bold{mix-blend-mode:darken;transform:translate(.8px,.5px);
+  clip-path:polygon(0 0,18% 0,18% 30%,0 30%,0 0,82% 70%,100% 70%,100% 100%,82% 100%,82% 70%,0 0)}
+
 /* ---------- short landscape (phones on their side): melds must stay big and readable ---------- */
 @media (orientation:landscape) and (max-height:600px){
   :root{--cw:clamp(44px,13.5vh,60px);--mw:clamp(34px,10vh,46px);--mc:clamp(46px,16vh,68px);--fs:15px}
@@ -581,6 +586,9 @@ html.strips .table{margin:0;padding:0;border-radius:0;box-shadow:none;background
   grid-template-columns:clamp(150px,18vw,260px) minmax(0,1fr) clamp(150px,18vw,260px);
   grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"l t r" "l c r" "l m r";
   border-radius:16px;overflow:hidden;background:var(--felt2)}
+/* our games all sit in one strip, so the empty one across from it gives up its room */
+.felt.ours-low{grid-template-rows:minmax(0,1fr) auto minmax(0,4fr)}
+.felt.ours-top{grid-template-rows:minmax(0,4fr) auto minmax(0,1fr)}
 .strip{position:relative;min-width:0;min-height:0;overflow:hidden;padding:8px}
 .s-l{grid-area:l}.s-t{grid-area:t}.s-m{grid-area:m}.s-r{grid-area:r}
 .s-t{background:var(--felt1)}.s-m{background:#35995f}.s-l,.s-r{background:var(--felt3)}
