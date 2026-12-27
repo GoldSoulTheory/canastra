@@ -211,10 +211,10 @@ function fitGames() {
       return lo;
     };
     const stacked = biggest();
-    // A crowded side strip may put short games side by side, if that keeps the cards bigger.
-    if (stacked < max * 0.8 && strip.classList.contains('across')) {
+    // A side strip has room to put short games side by side, if that keeps the cards bigger.
+    if (stacked < max - 1 && strip.classList.contains('across')) {
       strip.classList.add('packed');
-      if (biggest() < stacked * 1.1) { strip.classList.remove('packed'); set(stacked); }
+      if (biggest() < stacked + 1) { strip.classList.remove('packed'); set(stacked); }
     }
   }
 }
@@ -267,7 +267,7 @@ function renderTableStrips(opts, sc) {
   $('table').innerHTML = `
     <div class="edge edge-t">${peek(2)}${ribbon(2, sc)}</div>
     <div class="edge edge-l">${peek(1)}${ribbon(1, sc)}</div>
-    <div class="felt${S.melds[0].length ? (homeSeat(0) === 2 ? ' ours-top' : ' ours-low') : ''}">
+    <div class="felt${S.melds[0].length ? (homeSeat(0) === 2 ? ' ours-top' : ' ours-low') : ''}${S.melds[1].length ? (homeSeat(1) === 1 ? ' theirs-left' : ' theirs-right') : ''}">
       ${stripHTML(1, 's-l', opts)}
       ${stripHTML(2, 's-t', opts)}
       <div class="mid">
