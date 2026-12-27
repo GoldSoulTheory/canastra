@@ -3,7 +3,7 @@ import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as E from './engine.js';
 import { aiAct, hint as aiHint } from './ai.js';
-import { t, setLang } from './i18n.js?v=2';
+import { t, setLang } from './i18n.js?v=3';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
 const defaults = { sound: true, lang: 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit' };
-const TARGET = 3000;
+const TARGET = 5000;
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 setEnabled(settings.sound);
