@@ -1,9 +1,9 @@
 // The screen: title, table, menus. All rules live in engine.js and ai.js.
 import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
-import * as E from './engine.js';
-import { aiAct, hint as aiHint } from './ai.js';
-import { t, setLang } from './i18n.js?v=3';
+import * as E from './engine.js?v=2';
+import { aiAct, hint as aiHint } from './ai.js?v=2';
+import { t, setLang } from './i18n.js?v=4';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -20,7 +20,7 @@ function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; }
 setEnabled(settings.sound);
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
 function saveGame() { if (S) localStorage.setItem('canastra.save', JSON.stringify({ S, match })); }
-function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; return d && d.S && d.match ? d : null; }
+function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) E.upgradeRound(d.S); return d && d.S && d.match ? d : null; }
 function clearSave() { localStorage.removeItem('canastra.save'); }
 
 // ------------------------------------------------------------ game state
@@ -181,6 +181,7 @@ function meldHTML(m, team, idx, opts, across = false) {
 }
 
 function mortoChip(team) {
+  if (!S.mortoTaken[team] && !S.morto.length) return ''; // the other team has it
   return `<span class="chip">${t(S.mortoTaken[team] ? 'mortoTaken' : 'mortoAvail')}</span>`;
 }
 function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
@@ -837,7 +838,6 @@ function showRoundEnd() {
           ${row(t('rowCan'), sc[0].canBonus, sc[1].canBonus, canSub(sc[0]), canSub(sc[1]))}
           ${row(t('rowRed3'), sc[0].red3Pts, sc[1].red3Pts, '', '', false)}
           ${row(t('rowOut'), sc[0].outBonus, sc[1].outBonus, '', '', false)}
-          ${row(t('rowMorto'), sc[0].mortoPenalty, sc[1].mortoPenalty, '', '', false)}
           ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
           <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
           <tr class="game"><td>${t('rowGame')} (${t('toScore', TARGET)})</td><td>${us}</td><td>${them}</td></tr>

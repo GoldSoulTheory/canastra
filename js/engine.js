@@ -124,7 +124,7 @@ export function newRound(opts = {}) {
   const rng = mulberry32(opts.seed ?? ((Math.random() * 2 ** 32) >>> 0));
   const deck = shuffle(makeDeck(), rng);
   const hands = [0, 1, 2, 3].map(() => deck.splice(0, 11));
-  const mortos = [deck.splice(0, 11), deck.splice(0, 11)];
+  const morto = deck.splice(0, 11); // one for the whole table: first team to run out takes it
   let up = null;
   while (deck.length) {
     const c = deck.pop();
@@ -133,7 +133,7 @@ export function newRound(opts = {}) {
     break;
   }
   const st = {
-    hands, stock: deck, discard: [up], mortos,
+    hands, stock: deck, discard: [up], morto,
     mortoTaken: [false, false], melds: [[], []], red3: [[], []],
     turn: opts.starter ?? 0, phase: 'draw', mustUse: null, over: null, events: [], turns: 0,
     manual: opts.manual || [],
@@ -171,11 +171,24 @@ function layRed3(st, seat) {
 
 function takeMorto(st, seat) {
   const t = seat % 2;
-  st.hands[seat].push(...st.mortos[t]);
-  st.mortos[t] = [];
+  st.hands[seat].push(...st.morto);
+  st.morto = [];
   st.mortoTaken[t] = true;
   st.events.push({ type: 'morto', seat });
   layRed3(st, seat);
+}
+
+// Once it is gone, running out of cards means going out, for either team.
+const mortoGone = (st) => st.morto.length === 0;
+
+/** Brings a round saved under the old two-morto rule up to date. */
+export function upgradeRound(st) {
+  if (!st.mortos) return st;
+  const left = st.mortos.filter((m) => m.length);
+  st.morto = st.mortoTaken.some(Boolean) ? [] : left.shift() || [];
+  st.stock.unshift(...left.flat()); // the spare one goes to the bottom of the stock
+  delete st.mortos;
+  return st;
 }
 
 function startTurn(st) {
@@ -183,7 +196,7 @@ function startTurn(st) {
   st.mustUse = null;
   layRed3(st, st.turn);
   if (st.hands[st.turn].length === 0) {
-    if (!st.mortoTaken[st.turn % 2]) takeMorto(st, st.turn);
+    if (!mortoGone(st)) takeMorto(st, st.turn);
     else endRound(st, 'out', st.turn);
   }
 }
@@ -230,14 +243,13 @@ export function scoreRound(st, final = false) {
     }
     const n3 = st.red3[t].length;
     const red3Pts = (st.melds[t].length ? 100 : -100) * n3;
-    let outBonus = 0, mortoPenalty = 0, handPts = 0;
+    let outBonus = 0, handPts = 0;
     if (final) {
       if (st.over && st.over.out != null && st.over.out % 2 === t) outBonus = 100;
-      if (!st.mortoTaken[t]) mortoPenalty = -100;
       for (const seat of [t, t + 2]) for (const c of st.hands[seat]) handPts -= isRed3(c) ? 100 : points(c);
     }
-    const total = meldPts + canBonus + red3Pts + outBonus + mortoPenalty + handPts;
-    return { meldPts, canBonus, nReal, nSuja, n3, red3Pts, outBonus, mortoPenalty, handPts, total };
+    const total = meldPts + canBonus + red3Pts + outBonus + handPts;
+    return { meldPts, canBonus, nReal, nSuja, n3, red3Pts, outBonus, handPts, total };
   });
 }
 
@@ -297,7 +309,7 @@ export function actTakePile(st) {
 
 function afterEmpty(st, seat) {
   if (st.hands[seat].length !== 0) return;
-  if (!st.mortoTaken[seat % 2]) takeMorto(st, seat);
+  if (!mortoGone(st)) takeMorto(st, seat);
   else endRound(st, 'out', seat);
 }
 
@@ -321,7 +333,7 @@ export function actMeld(st, ids) {
   const meld = analyzeNewMeld(cards);
   if (!meld) return err('invalid');
   const seat = st.turn, t = seat % 2;
-  if (st.mortoTaken[t] && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
+  if (mortoGone(st) && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
   removeFromHand(st, ids);
   meld.by = seat;
   st.melds[t].push(meld);
@@ -340,7 +352,7 @@ export function actAdd(st, idx, ids) {
   if (!cards) return err('cards');
   const meld = extendMeld(target, cards);
   if (!meld) return err('invalid');
-  if (st.mortoTaken[t] && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
+  if (mortoGone(st) && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
   removeFromHand(st, ids);
   meld.by = target.by;
   st.melds[t][idx] = meld;
@@ -375,13 +387,13 @@ export function actDiscard(st, id) {
   if (!c) return err('cards');
   if (isRed3(c)) return err('red3');
   if (st.mustUse != null && hand.some((x) => x.id === st.mustUse)) return err('mustUse');
-  if (hand.length === 1 && st.mortoTaken[t] && !hasCanastra(st, t)) return err('keepOne');
+  if (hand.length === 1 && mortoGone(st) && !hasCanastra(st, t)) return err('keepOne');
   st.hands[seat] = hand.filter((x) => x.id !== id);
   st.discard.push(c);
   bump(st, seat, 'discards');
   st.events.push({ type: 'discard', seat, card: c });
   if (st.hands[seat].length === 0) {
-    if (st.mortoTaken[t]) { endRound(st, 'out', seat); return ok({ out: true }); }
+    if (mortoGone(st)) { endRound(st, 'out', seat); return ok({ out: true }); }
     takeMorto(st, seat);
   }
   nextTurn(st);
@@ -418,7 +430,7 @@ export function liveScore(st) {
 export function countCards(st) {
   let n = st.stock.length + st.discard.length;
   for (const h of st.hands) n += h.length;
-  for (const m of st.mortos) n += m.length;
+  n += st.morto.length;
   for (const t of [0, 1]) { n += st.red3[t].length; for (const m of st.melds[t]) n += m.cards.length; }
   return n;
 }

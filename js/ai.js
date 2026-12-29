@@ -2,7 +2,7 @@
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import {
   enumerateMelds, extendMeld, isCanastra, isClean, pileCheck, actDraw, actTakePile, actMeld, actAdd, actDiscard,
-} from './engine.js';
+} from './engine.js?v=2';
 
 const wildCount = (m) => m.cards.filter((x) => x.wild).length;
 
