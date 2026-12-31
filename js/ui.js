@@ -1,9 +1,9 @@
 // The screen: title, table, menus. All rules live in engine.js and ai.js.
 import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
-import * as E from './engine.js?v=2';
-import { aiAct, hint as aiHint } from './ai.js?v=2';
-import { t, setLang } from './i18n.js?v=4';
+import * as E from './engine.js?v=3';
+import { aiAct, hint as aiHint } from './ai.js?v=3';
+import { t, setLang } from './i18n.js?v=6';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -20,8 +20,11 @@ function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; }
 setEnabled(settings.sound);
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
 function saveGame() { if (S) localStorage.setItem('canastra.save', JSON.stringify({ S, match })); }
-function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) E.upgradeRound(d.S); return d && d.S && d.match ? d : null; }
+function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) { E.upgradeRound(d.S); E.endIfStuck(d.S); } return d && d.S && d.match ? d : null; }
 function clearSave() { localStorage.removeItem('canastra.save'); }
+const matchDone = (m) => Math.max(...m.total) >= TARGET && m.total[0] !== m.total[1];
+// A match still going: also one closed on the score screen between two rounds.
+const unfinished = (save) => !!save && !(save.match.counted && matchDone(save.match));
 
 // ------------------------------------------------------------ game state
 let S = null;          // the round
@@ -111,14 +114,18 @@ function statusMsg(opts) {
     return { main: t('yourTurn'), sub: t('subDrawNoPile', why), brief: why };
   }
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
+  const useTop = () => ({ main: t('useTop'), sub: t('useTopSub', cardName(mustCard)), brief: t('useTopSub', cardName(mustCard)) });
   if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
   if (!sel.size) {
-    if (mustCard) return { main: t('useTop'), sub: t('useTopSub', cardName(mustCard)), brief: t('useTopSub', cardName(mustCard)) };
+    if (mustCard) return useTop();
     return { main: t('selNone'), sub: t('selNoneSub') };
   }
   if (opts.newMeld) return { main: t('selMeld'), sub: t('selMeldSub') };
   if (opts.addTo.length === 1) return { main: t('selAdd'), sub: t('selAddOne') };
   if (opts.addTo.length) return { main: t('selAdd'), sub: t('selAddMany'), brief: t('selAddMany') };
+  if (mustCard && (opts.blocked === 'mustUse' || sel.size === 1)) return useTop();
+  if (opts.blocked === 'keepOne') return { main: t('e_keepOne'), sub: '' };
+  if (sel.size === 1 && S.hands[HUMAN].some(isRed3)) return { main: t('e_layRed3'), sub: '' };
   if (sel.size === 1) return { main: t('selDiscard'), sub: t('selDiscardSub') };
   if (sel.size === 2) return { main: t('selMore'), sub: t('selMoreSub') };
   return { main: t('selBad'), sub: t('selBadSub') };
@@ -133,34 +140,6 @@ function scores() {
   lastScore = total;
   return { total, bumps };
 }
-function renderHead() {
-  const chip = roundLine();
-  const { total, bumps } = scores();
-  $('head').innerHTML = `
-    <div class="brand">Canastra<small>${t('tagline')}</small></div>
-    <div class="scorebox"><span class="chip">${esc(chip)}</span>
-      <div class="score" aria-label="${t('us')} / ${t('them')}">
-        <div class="us"><span>${t('us')}</span><b class="${bumps[0]}">${total[0]}</b></div>
-        <div class="them"><span>${t('them')}</span><b class="${bumps[1]}">${total[1]}</b></div>
-      </div></div>
-    <div class="tools">
-      <div class="seg" role="group" aria-label="Idioma / Language">
-        <button data-act="lang" data-v="pt" aria-pressed="${settings.lang === 'pt'}">PT</button>
-        <button data-act="lang" data-v="en" aria-pressed="${settings.lang === 'en'}">EN</button>
-        <button data-act="lang" data-v="es" aria-pressed="${settings.lang === 'es'}">SPA</button>
-      </div>
-      <button class="round${settings.sound ? '' : ' off'}" data-act="sound" aria-pressed="${settings.sound}" aria-label="${t('sound')}"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${settings.sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>' : '<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}</svg></button>
-      <button class="round" data-act="menu" aria-label="${t('menu')}"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    </div>`;
-}
-
-function playerTag(seat, extra = '') {
-  const team = seat % 2 === 0 ? 'us' : 'them';
-  const turn = S.phase !== 'over' && S.turn === seat ? ' turn' : '';
-  return `<div class="tag ${team}${turn}">${esc(seatName(seat))}${extra}<span class="n">${S.hands[seat].length}</span></div>`;
-}
-function backs(n) { return `<div class="backs">${Array(Math.min(n, 12)).fill(backHTML()).join('')}</div>`; }
-
 function meldHTML(m, team, idx, opts, across = false) {
   const open = openGames.has(team + ':' + idx);
   const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
@@ -169,31 +148,22 @@ function meldHTML(m, team, idx, opts, across = false) {
   const can = E.isCanastra(m);
   const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
   const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
-    : stripsMode() ? `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"` : '';
+    : `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"`;
   const n = m.cards.length;
   // how much of each covered card shows
   let vis = open ? 0.36 : across ? 0.24 : (n <= 5 ? 0.22 : 0.19);
   // A game past 7 cards grows no longer: both ends stay readable and the middle closes up.
   const first = vis;
-  if (stripsMode() && !open && n > 7) vis = (vis * 5) / (n - 2);
+  if (!open && n > 7) vis = (vis * 5) / (n - 2);
   const shiny = shine && shine.team === team && shine.idx === idx;
   return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis};--first:${first}">${cards}</div>${badge}</div>`;
 }
 
-function mortoChip(team) {
-  if (!S.mortoTaken[team] && !S.morto.length) return ''; // the other team has it
-  return `<span class="chip">${t(S.mortoTaken[team] ? 'mortoTaken' : 'mortoAvail')}</span>`;
-}
-function red3Chip(team) { return S.red3[team].length ? `<span class="chip">${t('red3', S.red3[team].length)}</span>` : ''; }
-
-// Tablets get the four open strips; phones (narrow, or short on their side) keep the two team panels.
-function stripsMode() { return window.innerWidth >= 700 && window.innerHeight >= 500; }
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
 // All of a team's games sit in one strip: that of whoever on the team laid down first.
 const homeSeat = (team) => (S.melds[team].length ? ownerOf(S.melds[team][0], team) : team);
 // Size each strip's cards so every game in it is fully visible, never larger than the cards in hand.
 function fitGames() {
-  if (!stripsMode()) return;
   const card = document.querySelector('#hand .card');
   const max = card ? card.offsetWidth : 90;
   for (const strip of document.querySelectorAll('.strip')) {
@@ -249,7 +219,7 @@ function actionState(opts) {
     else if (opts.addTo.length === 1) { mainLabel = t('addTo'); mainOn = true; }
     else if (opts.addTo.length > 1) { mainLabel = t('addTo'); }
   }
-  const discOn = play && sel.size === 1 && !mustPending && !opts.red3;
+  const discOn = play && sel.size === 1 && !mustPending && !S.hands[HUMAN].some(isRed3);
   return { mine, play, mustPending, mainLabel, mainOn, mainCls, discOn };
 }
 function renderTableStrips(opts, sc) {
@@ -290,45 +260,6 @@ function renderTableStrips(opts, sc) {
     <div class="edge edge-r">${ribbon(3, sc)}${peek(3)}</div>`;
 }
 
-function renderTable(opts) {
-  $('table').className = 'table';
-  const top = E.topCard(S);
-  const n = S.discard.length;
-  const myDraw = humanTurn() && S.phase === 'draw';
-  const pc = myDraw ? E.pileCheck(S) : { ok: false };
-  const blocked = top && (isWild(top) || isBlack3(top));
-  const fan = n
-    ? `<div class="fan">${S.discard.slice(-5).map((c) => cardHTML(c, { zone: 'disc' })).join('')}</div>`
-    : '<div class="slot"></div>';
-  const ours = S.melds[0].map((m, i) => meldHTML(m, 0, i, opts)).join('') || `<div class="empty-note">${t('noGames')}</div>`;
-  const theirs = S.melds[1].map((m, i) => meldHTML(m, 1, i, null)).join('') || `<div class="empty-note">${t('noGames')}</div>`;
-  $('table').innerHTML = `
-    <section class="player partner">${playerTag(2)}${backs(S.hands[2].length)}</section>
-    <section class="player side left">${playerTag(1)}${backs(S.hands[1].length)}</section>
-    <section class="center">
-      <div class="tray">
-        <button class="btn pink" id="btnDraw" data-act="draw" ${myDraw ? '' : 'disabled'}>${t('draw')}</button>
-        <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''}>
-          <span class="label">${t('stock')}</span>
-          <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
-          <span class="count">${S.stock.length}</span>
-        </div>
-        <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''}>
-          <span class="label">${t('discard')}</span>
-          ${fan}
-          ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
-          <span class="count">${t('cards', n)}${n > 1 ? ' · ' + t('seeAll') : ''}</span>
-        </div>
-        <button class="btn pink" id="btnTake" data-act="take" ${pc.ok ? '' : 'disabled'}>${t('take')}</button>
-      </div>
-      <div class="panels">
-        <div class="panel"><h3>${t('ourGames')} ${mortoChip(0)}${red3Chip(0)}</h3><div class="meldrow">${ours}</div></div>
-        <div class="panel theirs"><h3>${t('theirGames')} ${mortoChip(1)}${red3Chip(1)}</h3><div class="meldrow">${theirs}</div></div>
-      </div>
-    </section>
-    <section class="player side right">${playerTag(3)}${backs(S.hands[3].length)}</section>`;
-}
-
 function handHTML(mine, mustPending) {
   return sortedHand().map((c) => cardHTML(c, {
     zone: 'hand', star: isWild(c), newTag: fresh.has(c.id) && fresh.size <= 2,
@@ -336,26 +267,6 @@ function handHTML(mine, mustPending) {
       hintState && hintState.ids && hintState.ids.includes(c.id) ? 'hint' : ''].join(' '),
     attrs: `data-act="card" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc(cardName(c))}"`,
   })).join('');
-}
-
-function renderDock(opts) {
-  const m = statusMsg(opts);
-  const { mine, play, mustPending, mainLabel, mainOn, mainCls, discOn } = actionState(opts);
-  const hand = handHTML(mine, mustPending);
-  $('dock').innerHTML = `
-    <div class="msg">${esc(m.main)}${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>
-    <div class="handrow">
-      <div class="grp sec">
-        <button class="btn ghost small" data-act="undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
-        <button class="btn ghost small" data-act="hint" ${mine ? '' : 'disabled'}>${t('hint')}</button>
-        <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
-      </div>
-      <div class="hand" id="hand">${hand}</div>
-      <div class="grp pri">
-        <button class="btn ${mainCls}" data-act="main" ${mainOn ? '' : 'disabled'}>${mainLabel}</button>
-        <button class="btn pink" data-act="discard" ${discOn ? '' : 'disabled'}>${t('discardBtn')}</button>
-      </div>
-    </div>`;
 }
 
 const MENU_ICON = '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
@@ -405,19 +316,15 @@ function render() {
   sel = new Set([...sel].filter((id) => S.hands[HUMAN].some((c) => c.id === id)));
   fresh = new Set([...fresh].filter((id) => S.hands[HUMAN].some((c) => c.id === id)));
   const opts = currentOptions();
-  const strips = stripsMode();
-  document.documentElement.classList.toggle('strips', strips);
+  const w = window.innerWidth, h = window.innerHeight;
+  const root = document.documentElement.classList;
+  root.add('strips');
+  root.toggle('tall', w < 700 && h > w);
+  root.toggle('short', h < 500 && w >= h);
   document.documentElement.classList.toggle('big', !!settings.big);
-  if (strips) {
-    const sc = scores();
-    $('head').innerHTML = '';
-    renderDockStrips(opts, sc);
-    renderTableStrips(opts, sc);
-  } else {
-    renderHead();
-    renderTable(opts);
-    renderDock(opts);
-  }
+  const sc = scores();
+  renderDockStrips(opts, sc);
+  renderTableStrips(opts, sc);
   zonePrev = zoneNow;
   animate = true;
   fitHand();
@@ -450,7 +357,7 @@ function flashErr(err) {
   play('error');
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   const map = {
-    red3: t('e_red3'), invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
+    red3: t('e_red3'), layRed3: t('e_layRed3'), invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
     mustUse: mustCard ? t('e_mustUse', cardName(mustCard)) : t('e_phase'),
   };
   flash(map[err] || t('e_invalid'));
@@ -560,7 +467,9 @@ function human(fn, { snapshot = false, clearSel = true } = {}) {
   const before = snapshot ? structuredClone(S) : null;
   const r = fn();
   if (!r.ok) { flashErr(r.err); return r; }
-  if (snapshot) undoStack.push(before);
+  // once a new card has been seen (the morto, a red 3's replacement) there is no going back
+  if (S.events.some((e) => e.type === 'morto' || e.type === 'red3')) undoStack = [];
+  else if (snapshot) undoStack.push(before);
   hintState = null;
   if (clearSel) sel.clear();
   drainEvents(true);
@@ -695,75 +604,100 @@ const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'SPA']], s
 
 function showTitle() {
   const save = loadGame();
-  const canContinue = save && save.S.phase !== 'over' || (save && save.match && !save.match.counted);
+  const canContinue = unfinished(save);
   const lvDesc = { easy: t('easyD'), medium: t('mediumD'), hard: t('hardD') }[settings.level];
+  const pick = (act, items, cur, cls = '') => `<div class="hseg ${cls}" role="group">${items.map(([v, label]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}"><i>${esc(label)}</i></button>`).join('')}</div>`;
+  const btn = (act, icon, label, cls = '') => `<button class="hbtn ${cls}" data-act="${act}"><img src="art/${icon}.png" alt=""><span>${label}</span></button>`;
   openOverlay('title', `
-    <div class="title">
-      <div><div class="logo">Canastra</div><div class="logo-sub">${t('tagline')}</div></div>
-      <div class="suitrow"><span class="r">♥</span><span>♠</span><span class="r">♦</span><span>♣</span></div>
-      <div class="box">
-        <div><h4>${t('difficulty')}</h4>${seg('level', [['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]], settings.level)}<div class="desc">${lvDesc}</div></div>
-        <div class="desc">${t('gameTo', TARGET)}</div>
-        <button class="btn green big" data-act="play">${t('play')}</button>
-        ${canContinue ? `<button class="btn blue" data-act="continue">${t('continueGame')}</button>` : ''}
-        <button class="btn ghost" data-act="how-title">${t('howTo')}</button>
-        <button class="btn" disabled>${t('online')}</button>
-      </div>
-      <div class="row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center">
-        ${langSeg()}${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}
+    <div class="home">
+      <div class="home-board">
+        <div class="home-left">
+          <div class="brandmark"><img class="leaf" src="art/leaf.png" alt=""><div class="bm-sub">${t('tagline')}</div><img class="bm-logo" src="art/logo.png" alt="Canastra"></div>
+          ${btn('play', 'ic-cards', t('play'), 'gold')}
+          ${canContinue ? btn('continue', 'ic-play', t('continueGame')) : ''}
+          <button class="hbtn off" disabled><img src="art/ic-family.png" alt=""><span>${t('playFamily')}<small>${t('soon')}</small></span></button>
+          ${btn('how-title', 'ic-book', t('howTo'))}
+        </div>
+        <div class="home-pad">
+          <div class="rings">${'<img src="art/ring.png" alt="">'.repeat(8)}</div>
+          <h4>${t('difficulty')}</h4>
+          ${pick('level', [['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]], settings.level)}
+          <div class="desc">${lvDesc}</div>
+          <hr>
+          <div class="goal">${t('gameTo', TARGET)}</div>
+          <hr>
+          ${pick('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'SPA']], settings.lang, 'lang')}
+          <h4>${t('textSize')}</h4>
+          ${pick('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}
+        </div>
       </div>
     </div>`, true);
 }
 
+const pbtn = (act, label, cls = '', off = false) => `<button class="pbtn ${cls}" data-act="${act}" ${off ? 'disabled' : ''}>${label}</button>`;
+const xBtn = (act) => `<button class="x" data-act="${act}" aria-label="${t('close')}">×</button>`;
+
 function openMenu() {
   const { mine, play } = S ? actionState(currentOptions()) : {};
-  const turnTools = stripsMode() && S ? `<div class="note">${esc(roundLine())}</div>
-        <div class="row"><button class="btn blue" data-act="menu-undo" ${play && undoStack.length ? '' : 'disabled'}>${t('undo')}</button>
-        <button class="btn blue" data-act="menu-hint" ${mine ? '' : 'disabled'}>${t('hint')}</button></div>` : '';
   openOverlay('menu', `
     <div class="modal" role="dialog" aria-label="${t('menu')}">
-      <header><h2>${t('menu')}</h2><button class="x" data-act="close" aria-label="${t('close')}">×</button></header>
+      ${xBtn('close')}
       <div class="body">
-        <button class="btn green" data-act="close">${t('resume')}</button>
-        ${turnTools}
-        <div class="row"><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="how-menu">${t('howTo')}</button>
-        <button class="btn pink" data-act="newgame">${t('newGame')}</button></div>
-        <div><h4>${t('language')}</h4>${langSeg()}</div>
-        <div><h4>${t('sound')}</h4>${seg('soundset', [[1, t('on')], [0, t('off')]], settings.sound ? 1 : 0)}</div>
-        <div><h4>${t('textSize')}</h4>${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}</div>
-        <div><h4>${t('cpuSpeed')}</h4>${seg('speed', [['slow', t('slow')], ['normal', t('speedNormal')], ['fast', t('fast')], ['instant', t('instant')]], settings.speed)}</div>
+        <div class="cols">
+          <div class="col a">
+            <h2>${t('menu')}</h2>
+            ${pbtn('close', t('resume'))}
+            ${S ? `<div class="pbtn info">${esc(roundLine())}</div>
+            ${pbtn('menu-undo', t('undo'), '', !(play && undoStack.length))}
+            ${pbtn('menu-hint', t('hint'), '', !mine)}` : ''}
+            ${pbtn('how-menu', t('howTo'))}
+            ${pbtn('newgame', t('newGame'), 'gold')}
+          </div>
+          <div class="vline"></div>
+          <div class="col b">
+            <div class="opt">${t('language')}: ${langSeg()}</div><div class="line"></div>
+            <div class="opt">${t('sound')}: ${seg('soundset', [[1, t('on')], [0, t('off')]], settings.sound ? 1 : 0)}</div><div class="line"></div>
+            <div class="opt">${t('textSize')}: ${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}</div><div class="line"></div>
+            <div class="opt stack">${t('cpuSpeed')}: ${seg('speed', [['slow', t('slow')], ['normal', t('speedNormal')], ['fast', t('fast')], ['instant', t('instant')]], settings.speed)}</div>
+          </div>
+        </div>
       </div>
     </div>`);
 }
 
 function openHow(back) {
   howReturn = back;
+  const rules = t('how');
+  const half = Math.ceil(rules.length / 2);
+  const list = (items, start) => `<ol start="${start}">${items.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>`;
   openOverlay('how', `
-    <div class="modal wide" role="dialog" aria-label="${t('howTitle')}">
-      <header><h2>${t('howTitle')}</h2><button class="x" data-act="how-back" aria-label="${t('close')}">×</button></header>
-      <div class="body"><ul>${t('how').map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-      <button class="btn green" data-act="how-back">${t('back')}</button></div>
+    <div class="modal how" role="dialog" aria-label="${t('howTitle')}">
+      ${xBtn('how-back')}
+      <div class="body"><h2>${t('howTitle')}</h2>
+      <div class="rules">${list(rules.slice(0, half), 1)}<div class="vline"></div>${list(rules.slice(half), half + 1)}</div>
+      ${pbtn('how-back', t('back'), 'gold short')}</div>
     </div>`, back === 'title');
 }
 
 function openPile() {
   openOverlay('pile', `
-    <div class="modal wide" role="dialog">
-      <header><h2>${t('pileTitle', S.discard.length)}</h2><button class="x" data-act="close" aria-label="${t('close')}">×</button></header>
-      <div class="body"><div class="pilegrid">${S.discard.map((c) => cardHTML(c)).join('')}</div>
+    <div class="modal" role="dialog">
+      ${xBtn('close')}
+      <div class="body"><h2>${t('pileTitle', S.discard.length)}</h2>
+      <div class="pilegrid">${S.discard.map((c) => cardHTML(c)).join('')}</div>
       <div class="note">${t('pileNote')}</div>
-      <button class="btn green" data-act="close">${t('close')}</button></div>
+      ${pbtn('close', t('close'), 'gold short')}</div>
     </div>`);
 }
 
-function confirmNew() {
+function confirmNew(fromTitle = false) {
   openOverlay('confirm', `
-    <div class="modal" role="dialog">
-      <header><h2>${t('newGame')}</h2></header>
-      <div class="body"><p>${t('confirmNew')}</p>
-        <div class="row"><button class="btn pink" data-act="leave">${t('yesLeave')}</button>
-        <button class="btn green" data-act="close">${t('noStay')}</button></div></div>
-    </div>`);
+    <div class="modal narrow" role="dialog">
+      <div class="body"><h2>${t('newGame')}</h2>
+        <p>${t(fromTitle ? 'confirmOver' : 'confirmNew')}</p>
+        <div class="row">${pbtn(fromTitle ? 'startover' : 'leave', t(fromTitle ? 'yesNew' : 'yesLeave'))}
+        ${pbtn(fromTitle ? 'backtitle' : 'close', t(fromTitle ? 'noBack' : 'noStay'), 'gold')}</div></div>
+    </div>`, fromTitle);
 }
 
 function onRoundOver() {
@@ -808,7 +742,7 @@ function showRoundEnd() {
   if (!S || S.phase !== 'over') return;
   const sc = S.over.score;
   const [us, them] = match.total;
-  const matchOver = Math.max(us, them) >= TARGET && us !== them;
+  const matchOver = matchDone(match);
   const diff = sc[0].total - sc[1].total;
   let headline, cls = '';
   if (matchOver) { const w = us > them; headline = t(w ? 'wonMatch' : 'lostMatch'); cls = w ? 'win' : 'lose'; }
@@ -823,28 +757,36 @@ function showRoundEnd() {
     ? `<tr><td>${label}</td><td class="${a < 0 ? 'neg' : ''}">${fmt(a)}${subA ? `<small>${subA}</small>` : ''}</td><td class="${b < 0 ? 'neg' : ''}">${fmt(b)}${subB ? `<small>${subB}</small>` : ''}</td></tr>` : '';
   const canSub = (s) => [s.nReal ? t('realN', s.nReal) : '', s.nSuja ? t('sujaN', s.nSuja) : ''].filter(Boolean).join(' · ');
   openOverlay('round', `
-    <div class="modal wide" role="dialog">
-      <header><h2>${t('roundOver')}</h2></header>
+    <div class="modal" role="dialog">
       <div class="body">
-        <div class="big-win ${cls}">${headline}</div>
-        <div class="sub">${esc(why)}</div>
-        <div class="seg tabs" role="tablist">
-          <button data-act="rtab" data-v="score" aria-pressed="${roundTab === 'score'}">${t('tabScore')}</button>
-          <button data-act="rtab" data-v="stats" aria-pressed="${roundTab === 'stats'}">${t('tabStats')}</button>
+        <div class="cols">
+          <div class="col a">
+            <h2>${t('roundOver')}</h2>
+            <div class="big-win ${cls}">${headline}</div>
+            <div class="line"></div>
+            <div class="sub">${esc(why)}</div>
+            <div class="seg tabs" role="tablist">
+              <button data-act="rtab" data-v="score" aria-pressed="${roundTab === 'score'}">${t('tabScore')}</button>
+              <button data-act="rtab" data-v="stats" aria-pressed="${roundTab === 'stats'}">${t('tabStats')}</button>
+            </div>
+            ${matchOver
+              ? `${pbtn('again', t('newMatch'), 'gold')}${pbtn('tomenu', t('toMenu'))}`
+              : pbtn('next', t('nextRound'), 'gold')}
+          </div>
+          <div class="vline"></div>
+          <div class="col b">
+            ${roundTab === 'stats' ? statsHTML(sc) : `<table class="sc">
+              <tr><th></th><th>${t('us')}</th><th>${t('them')}</th></tr>
+              ${row(t('rowMelds'), sc[0].meldPts, sc[1].meldPts)}
+              ${row(t('rowCan'), sc[0].canBonus, sc[1].canBonus, canSub(sc[0]), canSub(sc[1]))}
+              ${row(t('rowRed3'), sc[0].red3Pts, sc[1].red3Pts, '', '', false)}
+              ${row(t('rowOut'), sc[0].outBonus, sc[1].outBonus, '', '', false)}
+              ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
+              <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
+              <tr class="game"><td>${t('rowGame')} (${t('toScore', TARGET)})</td><td>${us}</td><td>${them}</td></tr>
+            </table>`}
+          </div>
         </div>
-        ${roundTab === 'stats' ? statsHTML(sc) : `<table class="sc">
-          <tr><th></th><th>${t('us')}</th><th>${t('them')}</th></tr>
-          ${row(t('rowMelds'), sc[0].meldPts, sc[1].meldPts)}
-          ${row(t('rowCan'), sc[0].canBonus, sc[1].canBonus, canSub(sc[0]), canSub(sc[1]))}
-          ${row(t('rowRed3'), sc[0].red3Pts, sc[1].red3Pts, '', '', false)}
-          ${row(t('rowOut'), sc[0].outBonus, sc[1].outBonus, '', '', false)}
-          ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
-          <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
-          <tr class="game"><td>${t('rowGame')} (${t('toScore', TARGET)})</td><td>${us}</td><td>${them}</td></tr>
-        </table>`}
-        ${matchOver
-          ? `<div class="row"><button class="btn green" data-act="again">${t('newMatch')}</button><button class="btn ghost" style="background:#e5ece8;color:#1d2b24;box-shadow:0 5px 0 #b8c4bd" data-act="tomenu">${t('toMenu')}</button></div>`
-          : `<button class="btn green big" data-act="next">${t('nextRound')}</button>`}
       </div>
     </div>`);
 }
@@ -855,7 +797,9 @@ Object.assign(actions, {
   big(el) { settings.big = el.dataset.v === '1'; saveSettings(); document.documentElement.classList.toggle('big', settings.big); refreshAll(); },
   soundset(el) { settings.sound = el.dataset.v === '1'; setEnabled(settings.sound); saveSettings(); openMenu(); play('bonus'); },
   speed(el) { settings.speed = el.dataset.v; saveSettings(); openMenu(); },
-  play() { startMatch(settings.level); },
+  play() { if (unfinished(loadGame())) confirmNew(true); else startMatch(settings.level); },
+  startover() { startMatch(settings.level); },
+  backtitle() { showTitle(); },
   continue() {
     const d = loadGame();
     if (!d) return;

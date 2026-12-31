@@ -145,6 +145,8 @@ export function newRound(opts = {}) {
 
 const team = (st) => st.turn % 2;
 const hasCanastra = (st, t, extra) => st.melds[t].some(isCanastra) || (extra && isCanastra(extra));
+// Without a canastra, and with no morto left, a hand can never be played down below 2 cards.
+const breaksKeepOne = (st, left, meld) => mortoGone(st) && left <= 1 && !hasCanastra(st, st.turn % 2, meld);
 
 // Seats in st.manual keep their red 3s in hand: the player lays them down herself (actRed3).
 const bump = (st, seat, key, n = 1) => { if (st.stats) st.stats[seat][key] += n; };
@@ -189,6 +191,15 @@ export function upgradeRound(st) {
   st.stock.unshift(...left.flat()); // the spare one goes to the bottom of the stock
   delete st.mortos;
   return st;
+}
+
+// A red 3 with no card left to replace it can leave a hand that may neither discard nor go out.
+// The stock is used up by then, so the round is over.
+export function endIfStuck(st) {
+  const seat = st.turn, t = seat % 2, hand = st.hands[seat];
+  if (st.phase !== 'play' || st.stock.length || !mortoGone(st) || hasCanastra(st, t) || hand.length !== 1) return;
+  if (st.melds[t].some((m) => { const r = extendMeld(m, hand); return r && isCanastra(r); })) return;
+  endRound(st, 'stock');
 }
 
 function startTurn(st) {
@@ -260,11 +271,33 @@ export function topCard(st) { return st.discard[st.discard.length - 1] || null; 
 function topUsable(st, seat, top) {
   const t = seat % 2;
   const hand = st.hands[seat];
+  // the whole pile comes into the hand, so it all counts for the keep-one rule
+  const fits = (used, meld) => !!meld && !breaksKeepOne(st, hand.length + st.discard.length - used, meld);
   for (const m of st.melds[t]) {
-    if (extendMeld(m, [top])) return true;
-    for (const h of hand) if (extendMeld(m, [top, h])) return true;
+    if (fits(1, extendMeld(m, [top]))) return true;
+    for (const h of hand) if (fits(2, extendMeld(m, [top, h]))) return true;
   }
-  return enumerateMelds([...hand, top], top.id).length > 0;
+  return enumerateMelds([...hand, top], top.id).some((e) => fits(e.meld.cards.length, e.meld));
+}
+
+/** Every single move that lays the pile card (st.mustUse) right now: { type, ids, idx, meld }. */
+export function topMoves(st) {
+  const seat = st.turn, t = seat % 2, hand = st.hands[seat];
+  const top = hand.find((c) => c.id === st.mustUse);
+  if (!top) return [];
+  const moves = [];
+  st.melds[t].forEach((m, idx) => {
+    for (const other of [null, ...hand]) {
+      if (other === top) continue;
+      const cards = other ? [top, other] : [top];
+      const meld = extendMeld(m, cards);
+      if (meld && !breaksKeepOne(st, hand.length - cards.length, meld)) moves.push({ type: 'add', idx, ids: cards.map((c) => c.id), meld });
+    }
+  });
+  for (const { meld } of enumerateMelds(hand, top.id)) {
+    if (!breaksKeepOne(st, hand.length - meld.cards.length, meld)) moves.push({ type: 'meld', ids: meld.cards.map((x) => x.c.id), meld });
+  }
+  return moves;
 }
 
 export function pileCheck(st) {
@@ -289,6 +322,7 @@ export function actDraw(st) {
   st.events.push({ type: 'draw', seat });
   layRed3(st, seat);
   st.phase = 'play';
+  endIfStuck(st);
   return ok({ card: c });
 }
 
@@ -326,14 +360,34 @@ function removeFromHand(st, ids) {
   if (st.mustUse != null && ids.includes(st.mustUse)) st.mustUse = null;
 }
 
+// Two decks: laying the twin of the pile card counts, and the pile card is the one that goes to the table.
+function withPileCard(st, ids) {
+  if (st.mustUse == null || ids.includes(st.mustUse)) return ids;
+  const hand = st.hands[st.turn];
+  const must = hand.find((c) => c.id === st.mustUse);
+  const twin = must && ids.find((id) => hand.some((c) => c.id === id && c.r === must.r && c.s === must.s));
+  return twin == null ? ids : ids.map((id) => (id === twin ? must.id : id));
+}
+
+// A move that would leave the pile card with nowhere to go: that turn could never be finished.
+function strandsPileCard(st, ids, place) {
+  if (st.mustUse == null || ids.includes(st.mustUse) || !topMoves(st).length) return false;
+  const copy = structuredClone(st);
+  removeFromHand(copy, ids);
+  place(copy);
+  return !topMoves(copy).length;
+}
+
 export function actMeld(st, ids) {
   if (st.phase !== 'play') return err('phase');
+  ids = withPileCard(st, ids);
   const cards = pickCards(st, ids);
   if (!cards) return err('cards');
   const meld = analyzeNewMeld(cards);
   if (!meld) return err('invalid');
   const seat = st.turn, t = seat % 2;
-  if (mortoGone(st) && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
+  if (breaksKeepOne(st, st.hands[seat].length - cards.length, meld)) return err('keepOne');
+  if (strandsPileCard(st, ids, (copy) => copy.melds[t].push(meld))) return err('mustUse');
   removeFromHand(st, ids);
   meld.by = seat;
   st.melds[t].push(meld);
@@ -348,11 +402,13 @@ export function actAdd(st, idx, ids) {
   const seat = st.turn, t = seat % 2;
   const target = st.melds[t][idx];
   if (!target) return err('target');
+  ids = withPileCard(st, ids);
   const cards = pickCards(st, ids);
   if (!cards) return err('cards');
   const meld = extendMeld(target, cards);
   if (!meld) return err('invalid');
-  if (mortoGone(st) && st.hands[seat].length - cards.length <= 1 && !hasCanastra(st, t, meld)) return err('keepOne');
+  if (breaksKeepOne(st, st.hands[seat].length - cards.length, meld)) return err('keepOne');
+  if (strandsPileCard(st, ids, (copy) => { copy.melds[t][idx] = meld; })) return err('mustUse');
   removeFromHand(st, ids);
   meld.by = target.by;
   st.melds[t][idx] = meld;
@@ -376,6 +432,7 @@ export function actRed3(st, ids) {
   }
   st.events.push({ type: 'red3', seat, n: cards.length, cards });
   afterEmpty(st, seat);
+  endIfStuck(st);
   return ok({ n: cards.length });
 }
 
@@ -386,7 +443,8 @@ export function actDiscard(st, id) {
   const c = hand.find((x) => x.id === id);
   if (!c) return err('cards');
   if (isRed3(c)) return err('red3');
-  if (st.mustUse != null && hand.some((x) => x.id === st.mustUse)) return err('mustUse');
+  if (hand.some(isRed3)) return err('layRed3');
+  if (topMoves(st).length) return err('mustUse');
   if (hand.length === 1 && mortoGone(st) && !hasCanastra(st, t)) return err('keepOne');
   st.hands[seat] = hand.filter((x) => x.id !== id);
   st.discard.push(c);
@@ -406,17 +464,18 @@ export function actDiscard(st, id) {
 export function selectionOptions(st, ids) {
   const seat = st.turn, t = seat % 2;
   const cards = pickCards(st, ids);
-  const res = { newMeld: false, addTo: [], red3: false };
+  const res = { newMeld: false, addTo: [], red3: false, blocked: null };
+  const passes = (r) => { if (r.err === 'keepOne' || r.err === 'mustUse') res.blocked = r.err; return r.ok; };
   if (cards && cards.length && cards.every(isRed3) && (st.phase === 'play' || st.phase === 'draw')) res.red3 = true;
   if (!cards || !cards.length || st.phase !== 'play') return res;
   if (cards.length >= 3 && analyzeNewMeld(cards)) {
     const copy = structuredClone(st);
-    res.newMeld = actMeld(copy, ids).ok;
+    res.newMeld = passes(actMeld(copy, ids));
   }
   st.melds[t].forEach((m, idx) => {
     if (extendMeld(m, cards)) {
       const copy = structuredClone(st);
-      if (actAdd(copy, idx, ids).ok) res.addTo.push(idx);
+      if (passes(actAdd(copy, idx, ids))) res.addTo.push(idx);
     }
   });
   return res;

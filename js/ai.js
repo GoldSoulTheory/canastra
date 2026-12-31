@@ -1,8 +1,8 @@
 // Computer players. Three levels: 'easy', 'medium', 'hard'.
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import {
-  enumerateMelds, extendMeld, isCanastra, isClean, pileCheck, actDraw, actTakePile, actMeld, actAdd, actDiscard,
-} from './engine.js?v=2';
+  enumerateMelds, extendMeld, isCanastra, isClean, pileCheck, topMoves, actDraw, actTakePile, actMeld, actAdd, actDiscard,
+} from './engine.js?v=3';
 
 const wildCount = (m) => m.cards.filter((x) => x.wild).length;
 
@@ -125,7 +125,7 @@ function simulateTake(st, level) {
 
 function wantsPile(st, level) {
   if (!pileCheck(st).ok) return false;
-  if (level === 'easy') return Math.random() < 0.3;
+  if (level === 'easy') return Math.random() < 0.3 && simulateTake(st, level) != null;
   const gain = simulateTake(st, level);
   if (gain == null) return false;
   const n = st.discard.length;
@@ -133,8 +133,29 @@ function wantsPile(st, level) {
   return level === 'medium' ? g >= 40 : g >= 28;
 }
 
+const pileCardWaiting = (st) => st.mustUse != null && st.hands[st.turn].some((c) => c.id === st.mustUse);
+
+// The best single move that lays the pile card. anyWay also allows dirtying a clean canastra.
+function pileCardMove(st, anyWay = false) {
+  const t = st.turn % 2;
+  const scored = topMoves(st).map((move) => {
+    const old = move.type === 'add' ? st.melds[t][move.idx] : null;
+    const addsWild = wildCount(move.meld) > (old ? wildCount(old) : 0);
+    const makesCan = move.meld.cards.length >= 7 && !(old && isCanastra(old));
+    const score = (makesCan ? 100 : 0) - (addsWild ? 50 : 0) + (old ? 1 : 0) + move.ids.length * 2;
+    return { move, score, dirties: addsWild && !!old && isCanastra(old) && isClean(old) };
+  }).filter((x) => anyWay || !x.dirties).sort((a, b) => b.score - a.score);
+  return scored.length ? scored[0].move : null;
+}
+
 /** One play-phase action. Returns 'acted' or 'stuck' (only in simulation). */
 function playStep(st, level, sim = false) {
+  // the card from the pile goes down first, before anything else uses up the cards it needs
+  if (pileCardWaiting(st)) {
+    const m = pileCardMove(st);
+    if (m && (m.type === 'add' ? actAdd(st, m.idx, m.ids) : actMeld(st, m.ids)).ok) return 'acted';
+    if (sim) return 'stuck';
+  }
   for (const c of extCandidates(st, level)) if (actAdd(st, c.idx, c.ids).ok) return 'acted';
   for (const c of newCandidates(st, level)) if (actMeld(st, c.ids).ok) return 'acted';
   for (const c of discardOrder(st, level)) if (actDiscard(st, c.id).ok) return 'acted';
@@ -162,6 +183,10 @@ export function hint(st) {
   }
   if (st.phase === 'draw') return { type: wantsPile(st, 'hard') ? 'take' : 'draw' };
   if (st.phase !== 'play') return null;
+  if (pileCardWaiting(st)) {
+    const m = pileCardMove(st) || pileCardMove(st, true);
+    if (m) return { type: m.type, ids: m.ids, idx: m.idx };
+  }
   for (const c of extCandidates(st, 'hard')) {
     const copy = structuredClone(st);
     if (actAdd(copy, c.idx, c.ids).ok) return { type: 'add', ids: c.ids, idx: c.idx };
