@@ -297,3 +297,11 @@ html.short .modal .opt{padding-top:calc(var(--m)*6);padding-bottom:calc(var(--m)
 .modal .col.a:has(.pbtn~.pbtn) .sub{font-size:calc(var(--m)*25)}
 .modal .col.a:has(.pbtn~.pbtn) .pbtn{--h:calc(var(--m)*58)}
 .modal .col.a:has(.pbtn~.pbtn) .pbtn.gold{--h:calc(var(--m)*64)}
+
+/* the small writing: canastra tags and the count under the discard pile, sized to the cards they sit on */
+html.strips .strip .badge{font-size:clamp(11.5px,calc(var(--mc,68px)*.22),17px);line-height:1.55}
+html.strips .mid{padding-bottom:14px}
+html.strips .mid .pile .count{bottom:-14px;font-size:clamp(12px,calc(var(--pc)*.28),19px);font-weight:800;line-height:1.15}
+html.strips .mid .pile .count small{font-size:1em;font-weight:700}
+html.strips.short .mid .pile,html.strips.tall .mid .pile{margin:0 6px}
+html.strips.tall .mid .pile .count{padding:0 4px}

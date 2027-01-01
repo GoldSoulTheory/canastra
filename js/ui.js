@@ -149,20 +149,15 @@ function meldHTML(m, team, idx, opts, across = false) {
   const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
   const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
     : `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"`;
-  const n = m.cards.length;
-  // how much of each covered card shows
-  let vis = open ? 0.36 : across ? 0.24 : (n <= 5 ? 0.22 : 0.19);
-  // A game past 7 cards grows no longer: both ends stay readable and the middle closes up.
-  const first = vis;
-  if (!open && n > 7) vis = (vis * 5) / (n - 2);
   const shiny = shine && shine.team === team && shine.idx === idx;
-  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld" style="--vis:${vis};--first:${first}">${cards}</div>${badge}</div>`;
+  return `<div class="meldwrap${target ? ' target' : ''}${shiny ? ' shine' : ''}" ${attrs}><div class="meld"${open ? ' data-open="1"' : ''}>${cards}</div>${badge}</div>`;
 }
 
 const ownerOf = (m, team) => (m.by != null ? m.by : team);
 // All of a team's games sit in one strip: that of whoever on the team laid down first.
 const homeSeat = (team) => (S.melds[team].length ? ownerOf(S.melds[team][0], team) : team);
 // Size each strip's cards so every game in it is fully visible, never larger than the cards in hand.
+// A long game closes up to stay inside its strip, but never so far that a rank is cut off.
 function fitGames() {
   const card = document.querySelector('#hand .card');
   const max = card ? card.offsetWidth : 90;
@@ -170,23 +165,44 @@ function fitGames() {
     const items = [...strip.querySelectorAll('.games > *')];
     strip.classList.remove('packed');
     if (!items.length) continue;
-    const set = (w) => strip.style.setProperty('--mc', w.toFixed(1) + 'px');
+    const across = strip.classList.contains('across');
+    const melds = [...strip.querySelectorAll('.meld')];
+    const least = across ? 0.21 : 0.135; // the smallest part of a covered card that shows its rank
+    const full = across ? 0.25 : 0.22;
+    // cards w wide, each covered one showing up to `most` of itself
+    const set = (w, most) => {
+      strip.style.setProperty('--mc', w.toFixed(1) + 'px');
+      const side = across ? w : w * 1.4;
+      const room = (across ? strip.clientWidth : strip.clientHeight) - 22;
+      for (const m of melds) {
+        const inside = (room - side) / ((m.children.length - 1) * side);
+        m.style.setProperty('--vis', m.dataset.open ? '0.36' : Math.max(least, Math.min(most, inside)).toFixed(3));
+      }
+    };
     const fits = () => items.every((el) => el.offsetLeft >= 0 && el.offsetTop >= 0
       && el.offsetLeft + el.offsetWidth <= strip.clientWidth - 8 && el.offsetTop + el.offsetHeight <= strip.clientHeight - 8);
     const biggest = () => {
       let lo = 20, hi = max;
-      set(hi);
+      set(hi, least);
       if (fits()) return hi;
-      while (hi - lo > 1) { const mid = (lo + hi) / 2; set(mid); if (fits()) lo = mid; else hi = mid; }
-      set(lo);
+      while (hi - lo > 1) { const mid = (lo + hi) / 2; set(mid, least); if (fits()) lo = mid; else hi = mid; }
+      set(lo, least);
       return lo;
     };
-    const stacked = biggest();
+    let w = biggest();
     // A side strip has room to put short games side by side, if that keeps the cards bigger.
-    if (stacked < max - 1 && strip.classList.contains('across')) {
+    if (w < max - 1 && across) {
       strip.classList.add('packed');
-      if (biggest() < stacked + 1) { strip.classList.remove('packed'); set(stacked); }
+      const packed = biggest();
+      if (packed < w + 1) strip.classList.remove('packed');
+      else w = packed;
     }
+    // Then spread the cards as far as they still fit.
+    set(w, full);
+    if (fits()) continue;
+    let lo = least, hi = full;
+    while (hi - lo > 0.004) { const mid = (lo + hi) / 2; set(w, mid); if (fits()) lo = mid; else hi = mid; }
+    set(w, lo);
   }
 }
 function ribbon(seat, sc) {

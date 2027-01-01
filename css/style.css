@@ -604,9 +604,9 @@ html.strips .strip .meld{display:flex;padding:0}
 html.strips .strip .card{--cw:var(--mc,var(--pc));margin:0}
 html.strips .down .meld{flex-direction:column}
 html.strips .down .meld .card+.card{margin-top:calc(var(--cw)*1.4*(var(--vis,.22) - 1))}
-html.strips .down .meld .card:nth-child(2){margin-top:calc(var(--cw)*1.4*(var(--first,.22) - 1))}
 html.strips .across .meld .card+.card{margin-left:calc(var(--cw)*(var(--vis,.24) - 1))}
-html.strips .across .meld .card:nth-child(2){margin-left:calc(var(--cw)*(var(--first,.24) - 1))}
+/* in a downward game the rank sits at the very top of its card, so a thin slice still shows it */
+html.strips .down .meld .card.pic>img{top:1px}
 /* the badge sits on its own game's last card, so it never covers a neighbour */
 .down .meldwrap{display:grid;justify-items:center}
 .down .meldwrap>*{grid-area:1/1}
