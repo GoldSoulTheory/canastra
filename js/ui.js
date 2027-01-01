@@ -3,7 +3,8 @@ import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as E from './engine.js?v=3';
 import { aiAct, hint as aiHint } from './ai.js?v=3';
-import { t, setLang } from './i18n.js?v=6';
+import { t, setLang } from './i18n.js?v=17';
+import { createOnline, SERVER, TESTING } from './online.js?v=23';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -13,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
-const defaults = { sound: true, lang: 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit' };
+const defaults = { sound: true, lang: TESTING ? 'en' : 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit' };
 const TARGET = 5000;
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
@@ -46,8 +47,14 @@ let openGames = new Set(); // long games the player tapped open: 'team:idx'
 let pulses = [];       // piles to bump after the next render
 let lastScore = null;
 let roundTab = 'score';
+let net = null;        // set while playing at an online table
 
-const seatName = (s) => (s === 0 ? t('you') : t('seat' + s));
+function seatName(s) {
+  if (s === 0) return t('you');
+  const p = net && net.seats[s];
+  if (!p) return t('seat' + s);
+  return p.type === 'cpu' ? t('n_cpu') : p.name + (p.off ? ' (' + t('n_away') + ')' : '');
+}
 const rankLabel = (r) => (r === 'T' ? '10' : r);
 const cardName = (c) => (c.r === 'JK' ? t('joker') : rankLabel(c.r) + SUIT_SYM[c.s]);
 const posLabel = (p) => (p === 1 || p === 14 ? 'A' : p === 11 ? 'J' : p === 12 ? 'Q' : p === 13 ? 'K' : String(p));
@@ -232,10 +239,13 @@ function openUp() {
     if (over > 0) wrap.style[across ? 'left' : 'top'] = -over + 'px';
   }
 }
+// the queen's account: her own tag, and how the others at her table see it
+const isQueen = (s) => s === HUMAN ? !!settings.queen : !!net?.seats[s]?.queen;
 function ribbon(seat, sc) {
   const team = seat % 2;
   const turn = S.phase !== 'over' && S.turn === seat ? ' turn' : '';
-  return `<div class="ribbon ${team === 0 ? 'us' : 'them'}${turn}"><b>${esc(seatName(seat))}</b>`
+  const queen = isQueen(seat), crown = queen ? '<img class="crown" src="art/crown.svg" alt="">' : '';
+  return `<div class="ribbon ${team === 0 ? 'us' : 'them'}${turn}${queen ? ' queen' : ''}"><b>${crown}${esc(seatName(seat))}</b>`
     + `<span class="pts${sc.bumps[team]}">${t('pts', sc.total[team])}</span><span>${t('cards', S.hands[seat].length)}</span>`
     + `${S.mortoTaken[team] ? `<span>${t('mortoTaken')}</span>` : ''}</div>`;
 }
@@ -321,9 +331,9 @@ function renderDockStrips(opts, sc) {
   $('dock').innerHTML = `
     <div class="bar">
       ${ribbon(HUMAN, sc)}
-      <div class="say">${esc(m.main)}${m.brief ? `<small>${esc(m.brief)}</small>` : ''}</div>
-      <button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
-      <button class="round" data-act="menu" aria-label="${t('menu')}">${MENU_ICON}</button>
+      <div class="say">${esc(m.main)}${net && mine && net.clock === 'turn' ? `<b id="clock">${clockText()}</b>` : ''}${m.brief ? `<small>${esc(m.brief)}</small>` : ''}</div>
+      <span class="tools"><button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
+      <button class="round" data-act="menu" aria-label="${t('menu')}">${MENU_ICON}</button></span>
     </div>
     <div class="hand" id="hand">${handHTML(mine, mustPending)}</div>`;
 }
@@ -611,7 +621,7 @@ const actions = {
   },
   sound() { settings.sound = !settings.sound; setEnabled(settings.sound); saveSettings(); render(); play('bonus'); },
   sort() { settings.sort = settings.sort === 'suit' ? 'rank' : 'suit'; saveSettings(); render(); },
-  lang(el) { settings.lang = el.dataset.v; setLang(settings.lang); saveSettings(); refreshAll(); },
+  lang(el) { settings.lang = el.dataset.v; setLang(settings.lang); document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : settings.lang; saveSettings(); refreshAll(); },
   pile() { openPile(); },
   expand(el) { const k = el.dataset.key; if (openGames.has(k)) openGames.delete(k); else openGames.add(k); render(); },
   menu() { openMenu(); },
@@ -645,10 +655,14 @@ function closeOverlay() {
   paused = false;
 }
 const seg = (act, items, cur) => `<div class="seg" role="group">${items.map(([v, label]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${esc(label)}</button>`).join('')}</div>`;
-const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'SPA']], settings.lang);
+const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], settings.lang);
 
 function showTitle() {
   const save = loadGame();
+  const family = SERVER
+    ? `<button class="hbtn" data-act="net-online"><img src="art/ic-play.png" alt=""><span>${t('n_online')}</span></button>
+          <button class="hbtn" data-act="net-family"><img src="art/ic-family.png" alt=""><span>${t('playFamily')}</span></button>`
+    : `<button class="hbtn off" disabled><img src="art/ic-family.png" alt=""><span>${t('playFamily')}<small>${t('soon')}</small></span></button>`;
   const canContinue = unfinished(save);
   const lvDesc = { easy: t('easyD'), medium: t('mediumD'), hard: t('hardD') }[settings.level];
   const pick = (act, items, cur, cls = '') => `<div class="hseg ${cls}" role="group">${items.map(([v, label]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}"><i>${esc(label)}</i></button>`).join('')}</div>`;
@@ -660,7 +674,7 @@ function showTitle() {
           <div class="brandmark"><img class="leaf" src="art/leaf.png" alt=""><div class="bm-sub">${t('tagline')}</div><img class="bm-logo" src="art/logo.png" alt="Canastra"></div>
           ${btn('play', 'ic-cards', t('play'), 'gold')}
           ${canContinue ? btn('continue', 'ic-play', t('continueGame')) : ''}
-          <button class="hbtn off" disabled><img src="art/ic-family.png" alt=""><span>${t('playFamily')}<small>${t('soon')}</small></span></button>
+          ${family}
           ${btn('how-title', 'ic-book', t('howTo'))}
         </div>
         <div class="home-pad">
@@ -671,7 +685,7 @@ function showTitle() {
           <hr>
           <div class="goal">${t('gameTo', TARGET)}</div>
           <hr>
-          ${pick('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'SPA']], settings.lang, 'lang')}
+          ${pick('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], settings.lang, 'lang')}
           <h4>${t('textSize')}</h4>
           ${pick('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}
         </div>
@@ -691,19 +705,20 @@ function openMenu() {
         <div class="cols">
           <div class="col a">
             <h2>${t('menu')}</h2>
-            ${pbtn('close', t('resume'))}
+            ${pbtn('close', t('resume'), net ? 'gold' : '')}
             ${S ? `<div class="pbtn info">${esc(roundLine())}</div>
-            ${pbtn('menu-undo', t('undo'), '', !(play && undoStack.length))}
+            ${pbtn('menu-undo', t('undo'), '', !(play && (net ? net.canUndo : undoStack.length)))}
             ${pbtn('menu-hint', t('hint'), '', !mine)}` : ''}
             ${pbtn('how-menu', t('howTo'))}
-            ${pbtn('newgame', t('newGame'), 'gold')}
+            ${pbtn('newgame', t(net ? 'n_leave' : 'newGame'), net ? '' : 'gold')}
           </div>
           <div class="vline"></div>
           <div class="col b">
             <div class="opt">${t('language')}: ${langSeg()}</div><div class="line"></div>
             <div class="opt">${t('sound')}: ${seg('soundset', [[1, t('on')], [0, t('off')]], settings.sound ? 1 : 0)}</div><div class="line"></div>
-            <div class="opt">${t('textSize')}: ${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}</div><div class="line"></div>
-            <div class="opt stack">${t('cpuSpeed')}: ${seg('speed', [['slow', t('slow')], ['normal', t('speedNormal')], ['fast', t('fast')], ['instant', t('instant')]], settings.speed)}</div>
+            <div class="opt">${t('textSize')}: ${seg('big', [[0, t('normal')], [1, t('larger')]], settings.big ? 1 : 0)}</div>
+            ${net ? '' : `<div class="line"></div>
+            <div class="opt stack">${t('cpuSpeed')}: ${seg('speed', [['slow', t('slow')], ['normal', t('speedNormal')], ['fast', t('fast')], ['instant', t('instant')]], settings.speed)}</div>`}
           </div>
         </div>
       </div>
@@ -714,7 +729,7 @@ function openHow(back) {
   howReturn = back;
   const rules = t('how');
   const half = Math.ceil(rules.length / 2);
-  const list = (items, start) => `<ol start="${start}">${items.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>`;
+  const list = (items, start) => `<ol start="${start}">${items.map((l) => `<li>${esc(l).replace(/ = /g, '\u00a0=\u00a0')}</li>`).join('')}</ol>`;
   openOverlay('how', `
     <div class="modal how" role="dialog" aria-label="${t('howTitle')}">
       ${xBtn('how-back')}
@@ -729,7 +744,7 @@ function openPile() {
     <div class="modal" role="dialog">
       ${xBtn('close')}
       <div class="body"><h2>${t('pileTitle', S.discard.length)}</h2>
-      <div class="pilegrid">${S.discard.map((c) => cardHTML(c)).join('')}</div>
+      <div class="pilegrid${S.discard.length > 16 ? ' many' : ''}">${S.discard.map((c) => cardHTML(c)).join('')}</div>
       <div class="note">${t('pileNote')}</div>
       ${pbtn('close', t('close'), 'gold short')}</div>
     </div>`);
@@ -814,9 +829,12 @@ function showRoundEnd() {
               <button data-act="rtab" data-v="score" aria-pressed="${roundTab === 'score'}">${t('tabScore')}</button>
               <button data-act="rtab" data-v="stats" aria-pressed="${roundTab === 'stats'}">${t('tabStats')}</button>
             </div>
-            ${matchOver
-              ? `${pbtn('again', t('newMatch'), 'gold')}${pbtn('tomenu', t('toMenu'))}`
-              : pbtn('next', t('nextRound'), 'gold')}
+            ${net
+              ? (matchOver ? pbtn('tomenu', t('n_leave'), 'gold')
+                : `${pbtn('next', t(net.waiting ? 'n_waitOthers' : 'nextRound'), 'gold', net.waiting)}${pbtn('newgame', t('n_leave'))}`)
+              : matchOver
+                ? `${pbtn('again', t('newMatch'), 'gold')}${pbtn('tomenu', t('toMenu'))}`
+                : pbtn('next', t('nextRound'), 'gold')}
           </div>
           <div class="vline"></div>
           <div class="col b">
@@ -854,7 +872,7 @@ Object.assign(actions, {
   'how-title'() { openHow('title'); },
   'how-menu'() { openHow('menu'); },
   'how-back'() { if (howReturn === 'title') showTitle(); else openMenu(); },
-  'menu-undo'() { closeOverlay(); actions.undo(); },
+  'menu-undo'() { closeOverlay(); (net ? netActions : actions).undo(); },
   'menu-hint'() { closeOverlay(); render(); actions.hint(); },
   close() { if (overlayKind === 'round') return; closeOverlay(); if (S) render(); },
   newgame() { confirmNew(); },
@@ -863,6 +881,134 @@ Object.assign(actions, {
   again() { startMatch(match.level); },
   tomenu() { runId++; S = null; clearSave(); showTitle(); },
 });
+
+// ------------------------------------------------------------ an online table
+// The server holds the cards and runs the rules. Here S is only what this seat may see,
+// turned so that this player is seat 0, and every move is sent instead of played.
+const online = createOnline({
+  open: openOverlay, showTitle, pbtn, seg, esc, flash,
+  error(err) { if (net) { net.busy = false; flashErr(err); render(); } },
+  game: netGame,
+  left() { runId++; net = null; S = null; match = null; sel.clear(); openGames.clear(); showTitle(); },
+  resume() { if (S && S.phase === 'over') showRoundEnd(); else { closeOverlay(); if (S) render(); } },
+});
+Object.assign(actions, online.actions);
+
+function netGame(m) {
+  const first = !net;
+  const newRound = first || net.round !== m.match.round;
+  const prev = newRound ? null : S;
+  const wasMine = !!prev && prev.turn === HUMAN && prev.phase !== 'over';
+  const had = new Set(prev ? prev.hands[HUMAN].map((c) => c.id) : []);
+  net = {
+    seats: m.seats, round: m.match.round, canUndo: m.canUndo, waiting: m.waiting, clock: m.clock,
+    until: Date.now() + m.left, busy: false, overSeen: newRound ? false : net.overSeen,
+  };
+  S = m.view;
+  S.events = m.events;
+  match = { level: 'medium', ...m.match };
+  undoStack = [];
+  const own = S.events.filter((e) => e.seat === HUMAN);
+  if (newRound) {
+    runId++; sel.clear(); fresh.clear(); hintState = null; turnLog = []; logSeat = -1;
+    zonePrev = {}; animate = false; dealing = S.turns === 0; lastScore = null; openGames.clear();
+    closeOverlay();
+    if (dealing) play('deal');
+  } else if (own.length) { sel.clear(); hintState = null; }
+  drainEvents(true);
+  // the sounds and "you drew" card that the buttons play in a game against the computer
+  const got = prev ? S.hands[HUMAN].filter((c) => !had.has(c.id)) : [];
+  for (const e of prev ? own : []) {
+    if (e.type === 'draw') { play('draw'); got.forEach((c) => fresh.add(c.id)); if (got.length) showReveal(got, t('drew')); }
+    else if (e.type === 'take') {
+      play('take'); fresh.clear(); got.forEach((c) => fresh.add(c.id));
+      const top = S.hands[HUMAN].find((c) => c.id === S.mustUse);
+      if (top) showReveal([top], t('tookPile', got.length));
+    } else if ((e.type === 'meld' || e.type === 'add') && !e.canastra) play('meld');
+    else if (e.type === 'discard') play('discard');
+    else if (e.type === 'red3') { play('red3'); popRed3(e.cards || [], true); }
+  }
+  if (S.turn !== HUMAN) fresh.clear();
+  else if (!wasMine && S.phase !== 'over') { turnLog = []; logSeat = -1; play('turn'); }
+  render();
+  if (S.phase !== 'over') return;
+  if (overlayKind === 'round') showRoundEnd();
+  else if (!net.overSeen) {
+    net.overSeen = true; roundTab = 'score'; soundedOver = false;
+    const table = net;
+    setTimeout(() => { if (net && net.round === table.round) showRoundEnd(); }, S.over.reason === 'out' ? 900 : 400);
+  }
+}
+
+function netSend(o) {
+  if (net.busy) return;
+  net.busy = true;
+  const table = net;
+  setTimeout(() => { table.busy = false; }, 3000);
+  online.send(o);
+}
+const netAct = (a, more) => netSend({ t: 'act', a, ...more });
+const netActions = {
+  draw() { if (humanTurn() && S.phase === 'draw') netAct('draw'); },
+  take() { if (humanTurn() && S.phase === 'draw') netAct('take'); },
+  main() {
+    if (!humanTurn()) return;
+    const o = currentOptions(), ids = [...sel];
+    if (o.red3) netAct('red3', { ids });
+    else if (o.newMeld) netAct('meld', { ids });
+    else if (o.addTo.length === 1) netAct('add', { ids, idx: o.addTo[0] });
+  },
+  meld(el) { if (humanTurn()) netAct('add', { ids: [...sel], idx: Number(el.dataset.idx) }); },
+  discard() {
+    if (!humanTurn()) return;
+    if (sel.size !== 1) flash(t('e_one'));
+    else netAct('discard', { id: [...sel][0] });
+  },
+  undo() { if (humanTurn() && net.canUndo) { play('tick'); netAct('undo'); } },
+  next() { netSend({ t: 'next' }); },
+  newgame() { online.askLeave(); },
+  tomenu() { online.leave(); },
+};
+
+// the seconds left for your turn, shown for the last half minute
+function clockText() {
+  const s = net ? Math.ceil((net.until - Date.now()) / 1000) : 0;
+  return s > 0 && s <= 30 ? s + ' s' : '';
+}
+setInterval(() => { const el = $('clock'); if (el) el.textContent = clockText(); }, 500);
+
+// ------------------------------------------------------------ the Android app's back button
+let coveredKind = null; // the screen the "close the game?" question lies over
+function askClose() {
+  coveredKind = overlayKind;
+  const full = coveredKind === 'title';
+  openOverlay('quit', `
+    <div class="modal narrow" role="dialog">
+      <div class="body"><h2>${t('closeAsk')}</h2>
+        ${S && !net ? `<p>${t('closeKept')}</p>` : ''}
+        <div class="row">${pbtn('quit', t('yesLeave'))}${pbtn('stay', t('noStay'), 'gold')}</div></div>
+    </div>`, full);
+}
+Object.assign(actions, {
+  stay() {
+    if (coveredKind === 'title') showTitle();
+    else if (coveredKind === 'round') showRoundEnd();
+    else { closeOverlay(); if (S) render(); }
+  },
+  quit() { actions.stay(); window.CanastraApp?.leave(); },
+});
+// called by the app only; goes back one step, and asks before closing
+window.appBack = () => {
+  if (!$('reveal').hidden) hideReveal();
+  else if (overlayKind === 'quit') actions.stay();
+  else if (overlayKind === 'how') actions['how-back']();
+  else if (overlayKind === 'net') online.goBack();
+  else if (overlayKind === 'menu' || overlayKind === 'pile') actions.close();
+  else if (overlayKind === 'confirm') ($('overlay').classList.contains('full') ? actions.backtitle : actions.close)();
+  else if (!overlayKind && openGames.size) { openGames.clear(); render(); }
+  else askClose();
+  return true;
+};
 
 // ------------------------------------------------------------ events
 const OWN_SOUND = new Set(['card', 'draw', 'take', 'main', 'meld', 'discard', 'undo', 'menu-undo', 'sound']);
@@ -873,7 +1019,7 @@ document.addEventListener('click', (e) => {
   if (shut) openGames.clear();
   if (el && !el.disabled) {
     unlock();
-    const fn = actions[el.dataset.act];
+    const fn = (net && netActions[el.dataset.act]) || actions[el.dataset.act];
     if (!OWN_SOUND.has(el.dataset.act)) play('tick');
     if (fn) fn(el);
   }
@@ -887,8 +1033,10 @@ document.addEventListener('keydown', (e) => {
 
 // ------------------------------------------------------------ start
 setLang(settings.lang);
+document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : settings.lang;
 document.documentElement.classList.toggle('big', !!settings.big);
 // Placeholder so the page is never empty behind the title screen.
 $('head').innerHTML = '';
 showTitle();
+online.start();
 window.__canastra = { get S() { return S; }, get match() { return match; }, settings, actions, E, startMatch };

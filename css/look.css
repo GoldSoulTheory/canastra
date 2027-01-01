@@ -12,17 +12,17 @@
 .home-board>*{margin-top:calc(var(--u)*-40);margin-bottom:calc(var(--u)*-40);flex:none}
 .home-left{width:calc(var(--u)*797);display:flex;flex-direction:column;gap:calc(var(--u)*20)}
 .brandmark{position:relative;height:calc(var(--u)*252);margin-bottom:calc(var(--u)*-12)}
-.brandmark .leaf{position:absolute;left:calc(var(--u)*-52);top:calc(var(--u)*46);width:calc(var(--u)*138)}
+.brandmark .leaf{position:absolute;left:calc(var(--u)*-36);top:calc(var(--u)*46);width:calc(var(--u)*138)}
 .brandmark .bm-sub{position:absolute;left:0;right:0;top:calc(var(--u)*-8);text-align:center;color:var(--cream);
   font-size:calc(var(--u)*66);line-height:1.2;text-shadow:0 calc(var(--u)*5) 0 rgba(0,0,0,.4)}
 .brandmark .bm-logo{position:absolute;left:calc(var(--u)*70);top:calc(var(--u)*48);width:calc(var(--u)*765)}
 
 /* pill buttons: the two round ends keep their shape, only the middle grows */
-.hbtn{--h:calc(var(--u)*97);height:var(--h);display:grid;grid-template-columns:calc(var(--u)*180) 1fr calc(var(--u)*30);align-items:center;
+.hbtn{--h:calc(var(--u)*97);height:var(--h);display:flex;justify-content:center;gap:calc(var(--u)*36);align-items:center;
   border-style:solid;border-width:0 calc(var(--h) / 2);border-color:transparent;padding:0;
   border-image:url('../art/pill-cream.png') 0 42 fill / 0 calc(var(--h) / 2) stretch;
   color:var(--ink-g);font-weight:800;font-size:calc(var(--u)*60);line-height:1;white-space:nowrap}
-.hbtn img{justify-self:center;height:calc(var(--u)*68);margin-left:calc(var(--u)*-20)}
+.hbtn img{height:calc(var(--u)*68)}
 .hbtn span{text-align:center}
 .hbtn.gold{--h:calc(var(--u)*148);font-size:calc(var(--u)*108);
   border-image:url('../art/pill-gold.png') 0 59 fill / 0 calc(var(--h) / 2) stretch}
@@ -109,6 +109,10 @@ html.strips .strip .badge,.badge{padding:0 1px}
 html.strips .dock{padding:0 22px calc(12px + env(safe-area-inset-bottom))}
 .bar .say{color:var(--cream);font-weight:900;font-size:clamp(18px,2.1vw,27px);text-shadow:0 2px 0 rgba(0,0,0,.45)}
 .bar .say small{font-size:.66em;font-weight:700}
+/* the message sits in the middle of the screen, whatever is left and right of it */
+.bar .tools{display:flex;align-items:center;gap:10px;justify-self:end}
+html.strips:not(.tall) .bar{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr)}
+html.strips:not(.tall) .bar .ribbon{justify-self:start}
 html.strips .bar .btn{background:none;box-shadow:none;min-width:128px;min-height:40px;border:1px solid transparent;
   border-image:url('../art/rect-dark.png') 34 fill / 20px / 0 stretch;color:var(--cream);font-weight:800}
 .bar .round{background:url('../art/round-dark.png') center/100% 100%;box-shadow:none;width:46px;height:48px;flex:none}
@@ -128,7 +132,7 @@ html.strips.tall .felt{display:contents}
 html.strips.tall .edge-t{grid-area:1/1/2/4}
 html.strips.tall .edge-l{grid-area:3/1/4/2;padding:0;gap:2px}
 html.strips.tall .edge-r{grid-area:3/3/4/4;padding:0;gap:2px}
-html.strips.tall .mid{grid-area:2/1/3/4;margin:0 12px;justify-self:stretch;justify-content:space-around;gap:6px;padding:8px 8px 14px}
+html.strips.tall .mid{grid-area:2/1/3/4;margin:0 12px;justify-self:stretch;justify-content:space-around;gap:6px;padding:10px 8px}
 html.strips.tall .strip{border:2px solid #2a6b41;border-radius:14px}
 html.strips.tall .s-m,html.strips.tall .s-t{grid-area:3/2/4/3}
 html.strips.tall .s-l,html.strips.tall .s-r{grid-area:4/1/5/4;margin:0 12px}
@@ -152,7 +156,7 @@ html.strips.short .edge-t .peek{height:6px}
 html.strips.short .ribbon{height:22px;font-size:12px;gap:8px}
 html.strips.short .edge-l .ribbon,html.strips.short .edge-r .ribbon{height:auto;width:20px;border-width:10px 0;border-image-width:10px 0;gap:6px;font-size:11px}
 html.strips.short .mid .btn{width:clamp(84px,13vw,130px);min-height:40px;font-size:13px}
-html.strips.short .mid{padding:2px 6px 9px;gap:8px}
+html.strips.short .mid{padding:6px;gap:8px}
 html.strips.short .dock{padding:0 14px calc(4px + env(safe-area-inset-bottom))}
 html.strips.short .bar{min-height:34px}
 html.strips.short .bar .say{font-size:15px}
@@ -170,13 +174,13 @@ html.strips.short .hand{padding-top:8px;min-height:calc(var(--cw)*1.4 + 8px)}
   width:min(100%,calc(var(--m)*1180));max-height:calc(100dvh - var(--m)*40 - 8px);
   border:calc(var(--m)*30) solid transparent;border-image:url('../art/cream.png') 40 fill / calc(var(--m)*30) stretch;
   filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
-.modal::before{content:"";position:absolute;left:calc(var(--m)*4);right:calc(var(--m)*44);top:calc(var(--m)*-50);height:calc(var(--m)*42);pointer-events:none;
+.modal::before{content:"";position:absolute;left:calc(var(--m)*44);right:calc(var(--m)*44);top:calc(var(--m)*-50);height:calc(var(--m)*42);pointer-events:none;
   background:url('../art/ring-tile.png') space no-repeat;background-size:calc(var(--m)*79) calc(var(--m)*42)}
 .modal.narrow{width:min(100%,calc(var(--m)*760))}
 .modal .body{min-height:0;overflow:auto;padding:0;display:flex;flex-direction:column;align-items:center;gap:calc(var(--m)*14)}
 .modal h2{font-size:calc(var(--m)*68);line-height:1;font-weight:900;text-align:center}
-.modal .x{position:absolute;right:calc(var(--m)*-26);top:calc(var(--m)*-22);width:calc(var(--m)*64);height:calc(var(--m)*67);min-width:38px;min-height:40px;z-index:2;
-  background:url('../art/round-cream.png') center/100% 100%;border-radius:50%;font-size:0}
+.modal .x{position:absolute;right:calc(var(--m)*-21);top:calc(var(--m)*-22);width:calc(var(--m)*64);height:calc(var(--m)*67);min-width:38px;min-height:40px;z-index:2;
+  background:url('../art/round-cream.png') center/100% 100%;border-radius:50%;font-size:0;display:flex;align-items:center;justify-content:center}
 .modal .x::after{content:"";width:calc(var(--m)*28);height:calc(var(--m)*27);min-width:17px;min-height:16px;background:url('../art/ic-x.png') center/contain no-repeat}
 
 .pbtn{--h:calc(var(--m)*60);height:var(--h);min-height:36px;flex:none;width:100%;padding:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;
@@ -213,7 +217,7 @@ html.strips.short .hand{padding-top:8px;min-height:calc(var(--cw)*1.4 + 8px)}
 .modal .tabs{align-self:center;margin:0;min-width:calc(var(--m)*420)}
 .modal .tabs button{font-size:calc(var(--m)*34)}
 .modal table.sc{font-size:calc(var(--m)*30);font-weight:900;border-collapse:separate;border-spacing:0}
-.modal table.sc th{font-size:calc(var(--m)*33);text-transform:none;letter-spacing:0;color:var(--ink-g)}
+.modal table.sc th{font-weight:900;font-size:calc(var(--m)*33);text-transform:none;letter-spacing:0;color:var(--ink-g)}
 .modal table.sc th,.modal table.sc td{padding:calc(var(--m)*8) calc(var(--m)*16);border-bottom:1px solid #d8bd84;line-height:1.1}
 .modal table.sc td small{color:var(--ink-g);font-size:.68em}
 .modal table.sc tr.tot td{background:var(--ink-g);color:var(--cream);border:0;font-size:1.15em;padding-top:calc(var(--m)*11);padding-bottom:calc(var(--m)*11)}
@@ -229,17 +233,17 @@ html.strips.short .hand{padding-top:8px;min-height:calc(var(--cw)*1.4 + 8px)}
 
 /* how to play */
 .rules{width:100%;display:flex;gap:calc(var(--m)*26)}
-.rules ol{flex:1;list-style-position:outside;padding:0 0 0 1.5em;display:flex;flex-direction:column;gap:0;font-size:max(14px,calc(var(--m)*20));line-height:1.22}
-.rules li{padding:calc(var(--m)*7) 0;border-bottom:1px solid #d8bd84}
+.rules ol{flex:1;list-style-position:outside;padding:0 .4em 0 1.5em;display:flex;flex-direction:column;gap:0;font-size:max(14px,calc(var(--m)*20));line-height:1.22}
+.rules li{text-wrap:pretty;padding:calc(var(--m)*7) 0;border-bottom:1px solid #d8bd84}
 .rules li:last-child{border-bottom:0}
 .rules .vline{flex:none;width:2px;background:#d8bd84}
 
 /* discard pile, yes/no */
 .modal .pilegrid{width:100%;justify-content:center;background:url('../art/tex-light.jpg');border:2px solid #2a6b41;border-radius:calc(var(--m)*20)}
 .modal .note{color:var(--ink-g);font-size:calc(var(--m)*26);text-align:center}
-.modal p{font-size:calc(var(--m)*34);text-align:center;line-height:1.25}
-.modal .row{width:100%;flex-wrap:nowrap}
-.modal .row .pbtn{flex:1}
+.modal p{font-size:calc(var(--m)*34);text-align:center;line-height:1.25;text-wrap:balance}
+.modal .row{width:100%;flex-wrap:wrap;align-items:center}
+.modal .row .pbtn{flex:1;--h:calc(var(--m)*72)}
 
 @media (orientation:portrait){
   .overlay{--m:min(calc(100vw / 640),calc(100dvh / 1180),1.35px)}
@@ -258,9 +262,12 @@ html.strips.short .hand{padding-top:8px;min-height:calc(var(--cw)*1.4 + 8px)}
 .modal.how h2{font-size:calc(var(--m)*58)}
 .modal.how .rules{flex:0 1 auto;min-height:0;overflow:auto}
 .modal.how .pbtn.gold{--h:calc(var(--m)*58);font-size:calc(var(--m)*36)}
-.modal.how .rules ol{font-size:max(14px,calc(var(--m)*18.4));line-height:1.16}
+.modal.how .rules ol{font-size:max(14px,calc(var(--m)*19.5));line-height:1.16}
 .modal.how .rules li{padding:calc(var(--m)*5) 0}
-.modal .pilegrid{--cw:max(58px,calc(var(--m)*82))}
+/* the pile: cards big enough to read and in scale with the Close button */
+.modal .pilegrid{--cw:max(64px,calc(var(--m)*130));flex:0 1 auto;min-height:0;overflow:auto}
+.modal .pilegrid.many{--cw:max(58px,calc(var(--m)*100))}
+.modal .pilegrid .card{--cw:inherit}
 .modal table.sc tr.game td{font-weight:900;white-space:nowrap;font-size:.95em}
 .modal table.sc td.neg,.modal table.sc td .neg,.modal table.sc .neg{color:var(--ink-g)}
 .modal .srow .bar{display:block;min-height:0;gap:0;height:max(8px,calc(var(--m)*10));overflow:hidden;border-radius:99px}
@@ -300,8 +307,8 @@ html.short .modal .opt{padding-top:calc(var(--m)*6);padding-bottom:calc(var(--m)
 
 /* the small writing: canastra tags and the count under the discard pile, sized to the cards they sit on */
 html.strips .strip .badge{font-size:clamp(11.5px,calc(var(--mc,68px)*.22),17px);line-height:1.55}
-html.strips .mid{padding-bottom:14px}
-html.strips .mid .pile .count{bottom:-14px;font-size:clamp(12px,calc(var(--pc)*.28),19px);font-weight:800;line-height:1.15}
+html.strips .mid{padding-top:10px;padding-bottom:10px}
+html.strips .mid .pile .count{bottom:4px;font-size:clamp(12px,calc(var(--pc)*.28),19px);font-weight:800;line-height:1.15}
 html.strips .mid .pile .count small{font-size:1em;font-weight:700}
 html.strips.short .mid .pile,html.strips.tall .mid .pile{margin:0 6px}
 html.strips.tall .mid .pile .count{padding:0 4px}
@@ -315,8 +322,164 @@ html.strips .mid .pile.p2 .blocked{position:static}
 html.strips.tall .mid{gap:4px}
 html.strips.tall .mid .btn{width:22vw}
 html.strips.tall .mid .pile.p2{gap:4px;margin:0}
-html.strips.tall .mid .pile.p2 .count{font-size:12px;padding:1px 6px}
+html.strips.tall .mid .pile.p2 .count{font-size:12px;padding:5px 9px;border-radius:12px}
 html.strips.tall .mid .pile.p2 .blocked{font-size:11px;padding:1px 5px}
 /* a tapped game lies over the table */
 html.strips .strip.lifted{overflow:visible;z-index:6}
 html.strips .strip .meldwrap.lifted{z-index:6;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+
+/* ---- online: subscription, waiting room (built from the pop-up parts above) ---- */
+.modal.net p{margin:0;font-size:calc(var(--m)*34);line-height:1.25;text-align:center;font-weight:800}
+.modal.net .note{font-size:calc(var(--m)*28);font-weight:700}
+.modal.net .pbtn{font-size:max(16px,calc(var(--m)*36))}
+.modal.net .pbtn.gold{font-size:max(18px,calc(var(--m)*42))}
+.modal.net h2,.modal.net p,.modal.net small{text-wrap:balance}
+@media (orientation:portrait){
+  .modal.net .chair .pbtn{font-size:max(15px,calc(var(--m)*29))}}
+.modal.net .row .pbtn{width:auto;flex:1}
+@media (orientation:portrait){.modal.net .row{flex-direction:column}
+  .modal.net .row .pbtn{width:100%;flex:none}}
+.field{width:100%;display:flex;flex-direction:column;gap:6px;align-items:center;font-weight:900;font-size:max(16px,calc(var(--m)*32))}
+.modal.net input.pbtn{background-color:transparent;text-align:center;font-family:inherit;font-weight:900;color:var(--ink-g);outline:0;user-select:text;cursor:text}
+.code{display:flex;gap:calc(var(--m)*14)}
+.code b{display:flex;align-items:center;justify-content:center;width:calc(var(--m)*90);min-width:44px;height:calc(var(--m)*104);min-height:52px;border-radius:12px;background:#fff;color:var(--ink-g);box-shadow:inset 0 2px 6px #0004;font-size:max(30px,calc(var(--m)*66));font-weight:900}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--m)*10);width:calc(var(--m)*520);max-width:100%}
+.modal.net .keys .pbtn{--h:max(44px,calc(var(--m)*76))}
+.chairs{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"top top" "left right" "me me";gap:calc(var(--m)*10);width:100%}
+.chair{display:flex;flex-direction:column;align-items:center;min-width:0}
+.chair .pbtn.info{overflow:hidden}
+.chair small{font-weight:800;font-size:max(13px,calc(var(--m)*24))}
+.chair.c2{grid-area:top;justify-self:center;width:60%}
+.chair.c1{grid-area:left}
+.chair.c3{grid-area:right}
+.chair.c0{grid-area:me;justify-self:center;width:60%}
+#clock{margin-left:.6em;color:#ffd54a}
+#clock:empty{display:none}
+/* a red 3 pops under an open popup, never over its words */
+.r3pop{z-index:19}
+
+/* things that do nothing must not look like buttons */
+.modal.net .chair .pbtn.info{border:max(2px,calc(var(--m)*3)) dashed rgba(4,41,15,.45);border-image:none;border-radius:12px;padding:0 8px}
+.modal.net .chair .pbtn.info.me{border-style:solid;border-color:var(--ink-g);background:rgba(4,41,15,.12)}
+/* the name field and the code boxes read as places to type */
+.modal.net input.pbtn,.code b{background:#fffaf0;border:max(2px,calc(var(--m)*3)) solid var(--ink-g);border-image:none;border-radius:12px;box-shadow:inset 0 3px 6px #0003}
+.modal.net .row .pbtn{--h:calc(var(--m)*72)}
+/* rings always in the middle: the same gap both sides, wider when a close button is there */
+.modal:not(:has(.x))::before{left:calc(var(--m)*4);right:calc(var(--m)*4)}
+.modal .x::after{position:relative;top:calc(var(--m)*-2)}
+.modal .seg button:first-child:not([aria-pressed=true]),.modal .seg button:last-child:not([aria-pressed=true]){padding-left:calc(var(--h)*.35);padding-right:calc(var(--h)*.35)}
+@media (orientation:landscape){.brandmark{margin-bottom:calc(var(--u)*18)}}
+/* the front card of the stock sits 3px right of the stack box */
+html.strips .mid .pile.p1 .count{left:calc(50% + 3px)}
+/* side name tags centre on the table, not on the table plus the top edge */
+html.strips:not(.tall) .edge-l,html.strips:not(.tall) .edge-r{grid-row:2}
+/* a canasta label may overhang its game, never push the next one aside */
+html.strips .down .badge{justify-self:center;margin:0 -18px 2px}
+.modal .rstats .sh{font-weight:900}
+html.strips:not(.tall) .mid .pile.p2 .count{padding:6px 12px;border-radius:16px}
+html.strips .across .badge{left:50%;right:auto;transform:translateX(-50%)}
+html.strips .down .badge{border-width:0 7px}
+/* the two plans: each card is one button, and its pill says what the press does */
+.plans{display:flex;gap:calc(var(--m)*18);width:100%}
+.modal.net .plan{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:calc(var(--m)*2);padding:calc(var(--m)*8) calc(var(--m)*10);
+  background:#fffaf0;border:max(2px,calc(var(--m)*4)) solid var(--ink-g);border-radius:18px;color:var(--ink-g);font-family:inherit;font-weight:900;line-height:1.15;cursor:pointer}
+.modal.net .plan:active{filter:brightness(.92);transform:translateY(2px)}
+.plan>span:first-child{font-size:max(16px,calc(var(--m)*34))}
+.plan b{font-size:calc(var(--m)*48);white-space:nowrap}
+.plan small{font-size:max(14px,calc(var(--m)*28))}
+.modal.net .plan .pbtn.gold{--h:calc(var(--m)*62);margin-top:calc(var(--m)*10);font-size:max(16px,calc(var(--m)*28))}
+/* the Spanish words are longer: smaller letters on the side-by-side cards */
+@media (orientation:landscape){html:lang(es) .modal.net .plan .pbtn.gold{font-size:max(16px,calc(var(--m)*25))}}
+.modal.net p.free{font-size:calc(var(--m)*35);font-weight:900}
+/* upright: one card above the other, name and price on one line, so the button words have room */
+@media (orientation:portrait){.plans{flex-direction:column;gap:calc(var(--m)*14)}
+  .modal.net .plan{flex:none;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:calc(var(--m)*16)}
+  .plan small{flex-basis:100%;text-align:center}
+  .modal.net .plan .pbtn.gold{font-size:max(16px,calc(var(--m)*34))}}
+/* the queen's crown: straight, sitting over her name */
+html.strips .ribbon.queen{position:relative;overflow:visible}
+html.strips .ribbon.queen b{position:relative}
+html.strips .ribbon .crown{position:absolute;left:50%;bottom:100%;width:46px;height:34px;margin:0 0 -2px -23px;pointer-events:none}
+html.strips .edge-l .ribbon.queen b,html.strips .edge-r .ribbon.queen b{position:static}
+html.strips .edge-t .ribbon .crown{width:38px;height:28px;margin-left:-19px}
+html.strips .edge-r .ribbon .crown{margin-bottom:12px}
+html.strips .edge-l .ribbon .crown{bottom:auto;top:100%;margin:12px 0 0 -23px;transform:rotate(180deg)}
+html.strips.short .ribbon .crown{width:34px;height:25px;margin-left:-17px}
+
+/* upright screens: the middle is wider than its column, so it lies over the empty side strips, never under them */
+html.strips:not(.tall) .mid{position:relative;z-index:1}
+
+/* a free code is eight digits: smaller boxes, a gap in the middle */
+.code.long{gap:calc(var(--m)*8);max-width:100%}
+.code.long b{min-width:0;width:calc(var(--m)*62);height:calc(var(--m)*86);min-height:46px;padding:0}
+@media (max-width:600px){.code.long b{width:34px}}
+.code.long b:nth-child(4){margin-right:calc(var(--m)*18)}
+/* the owner's screen of free codes */
+.modal.net p.gift{font-size:calc(var(--m)*70);font-weight:900;letter-spacing:.04em;user-select:text}
+.codes{list-style:none;margin:0;padding:0;width:100%;max-height:28vh;overflow:auto;scrollbar-gutter:stable both-edges}
+.codes li{display:flex;justify-content:space-between;gap:1em;padding:.3em 12px;border-bottom:1px solid #0002;user-select:text;font-size:max(17px,calc(var(--m)*25));text-align:right}
+.codes li b{white-space:nowrap}
+/* a phone held sideways: the number pad goes in two rows so nothing is cut off */
+@media (orientation:landscape) and (max-height:460px){.modal.net .keys{grid-template-columns:repeat(6,1fr);width:100%}
+  .modal.net .keys i{display:none}.modal.net .keys [data-v=x]{grid-column:span 2}
+  .modal.net .code.long b{min-height:40px;height:40px}}
+/* stacked on an upright screen, Back stays at the bottom */
+@media (orientation:portrait){.modal.net .row.backlast{flex-direction:column-reverse}}
+/* Back under the number pad is as tall as the number keys */
+.modal.net .keys + .pbtn{--h:max(44px,calc(var(--m)*76))}
+/* a code that did not work is said in red */
+.modal.net p.wrong{color:#a01a0c;font-weight:900}
+/* a list or panel that scrolls keeps the notepad's colours */
+.modal.net .body,.codes{scrollbar-width:thin;scrollbar-color:#b58a4e transparent}
+/* the shared list style indents; the code list sits in the middle */
+.modal.net .codes{padding:0;gap:0}
+/* a sideways phone: the plans screen fits without scrolling */
+@media (orientation:landscape) and (max-height:460px){
+  .modal.net .body:has(.plans){gap:4px}
+  .modal.net .body:has(.plans) h2{font-size:32px}
+  .modal.net .body:has(.plans) p{font-size:16px;line-height:1.2}
+  .modal.net .plan{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:8px;padding:4px 8px}
+  .modal.net .plan small{flex-basis:100%;text-align:center}
+  .modal.net .plan>span:first-child{font-size:16px}
+  .modal.net .plan b{font-size:25px}
+  .modal.net .plan .pbtn.gold{--h:44px;margin-top:4px}}
+/* the new code and its Copy button: one line on a sideways phone */
+.newcode{display:contents}
+@media (orientation:landscape) and (max-height:460px){
+  .newcode{display:flex;align-items:center;justify-content:center;gap:16px;width:100%}
+  .newcode .pbtn{flex:1}
+  .modal.net .newcode p.gift{white-space:nowrap;margin:0;font-size:36px;flex:none}
+  .modal.net .body:has(.codes){gap:4px}
+  .modal.net .body:has(.codes) h2{font-size:32px}
+  .modal.net .body:has(.codes)>p{font-size:17px;line-height:1.2}
+  .modal.net .codes{max-height:22vh;flex:none}}
+
+/* only whole codes show, never half a row above Back */
+.modal.net .codes{--li:max(36px,calc(var(--m)*52));max-height:28vh;max-height:round(down,28vh,var(--li));margin-bottom:6px;scroll-snap-type:y mandatory}
+.codes li{height:var(--li);box-sizing:border-box;align-items:center;flex:none;line-height:1.15;scroll-snap-align:start}
+@media (orientation:landscape){.modal.net .row.backlast .pbtn{flex:1 1 0}}
+@media (orientation:portrait){.modal.net .row.backlast .pbtn{flex:none}}
+@media (orientation:portrait){.modal.net .plan .pbtn.gold{--h:max(48px,calc(var(--m)*92))}}
+@media (orientation:landscape) and (max-height:460px){
+  .modal.net .codes{--li:30px;max-height:22vh;max-height:round(down,22vh,var(--li))}
+  .modal.net .plans{margin:3px 0}}
+
+/* phone: room for the canastra label under the outer games */
+@media (max-width:500px){html.strips .strip.down{padding-inline:14px}}
+
+/* a sideways phone: the waiting table stands beside its number and buttons, so nothing is cut off */
+@media (orientation:landscape) and (max-height:460px){
+  .modal.net:has(.chairs){width:min(100%,calc(var(--m)*1180))}
+  .modal.net .body:has(.chairs){display:grid;grid-template-columns:1fr 1.4fr;column-gap:16px;row-gap:8px;justify-items:center;align-items:center;align-content:center}
+  .modal.net .body:has(.chairs)>*{grid-column:1}
+  .modal.net .body:has(.chairs)>h2{grid-column:1/-1;grid-row:1}
+  .modal.net .body:has(.chairs)>.chairs{grid-column:2;grid-row:2/span 4}
+}
+
+/* the number pad with a message under the boxes still fits a sideways phone */
+@media (orientation:landscape) and (max-height:460px){
+  .modal.net .body:has(.keys){gap:6px}
+  .modal.net .body:has(.keys) h2{font-size:32px}
+  .modal.net .body:has(.keys) .code b{min-height:40px;height:40px}
+  .modal.net .body:has(.keys) p.wrong{font-size:17px;line-height:1.15;text-wrap:wrap}
+}

@@ -121,7 +121,7 @@ export function extendMeld(meld, cards) {
 // ---------------------------------------------------------------- state
 
 export function newRound(opts = {}) {
-  const rng = mulberry32(opts.seed ?? ((Math.random() * 2 ** 32) >>> 0));
+  const rng = opts.rng || mulberry32(opts.seed ?? ((Math.random() * 2 ** 32) >>> 0));
   const deck = shuffle(makeDeck(), rng);
   const hands = [0, 1, 2, 3].map(() => deck.splice(0, 11));
   const morto = deck.splice(0, 11); // one for the whole table: first team to run out takes it
