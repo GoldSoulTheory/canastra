@@ -396,6 +396,10 @@ html.strips .down .badge{border-width:0 7px}
   .modal.net .plan{flex:none;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:calc(var(--m)*16)}
   .plan small{flex-basis:100%;text-align:center}
   .modal.net .plan .pbtn.gold{font-size:max(16px,calc(var(--m)*34))}}
+/* the four small pages, under the plans */
+.modal.net .body:has(.plans){gap:calc(var(--m)*8)}
+.modal.net p.pages{display:flex;flex-wrap:wrap;justify-content:center;column-gap:calc(var(--m)*30);font-size:max(15px,calc(var(--m)*27))}
+.pages a{color:inherit;font-weight:900;text-decoration:underline;text-underline-offset:3px;padding:max(6px,calc(var(--m)*8)) 4px}
 /* the queen's crown: straight, sitting over her name */
 html.strips .ribbon.queen{position:relative;overflow:visible}
 html.strips .ribbon.queen b{position:relative}
@@ -414,72 +418,102 @@ html.strips:not(.tall) .mid{position:relative;z-index:1}
 .code.long b{min-width:0;width:calc(var(--m)*62);height:calc(var(--m)*86);min-height:46px;padding:0}
 @media (max-width:600px){.code.long b{width:34px}}
 .code.long b:nth-child(4){margin-right:calc(var(--m)*18)}
-/* the owner's screen of free codes */
-.modal.net p.gift{font-size:calc(var(--m)*70);font-weight:900;letter-spacing:.04em;user-select:text}
-.codes{list-style:none;margin:0;padding:0;width:100%;max-height:28vh;overflow:auto;scrollbar-gutter:stable both-edges}
-.codes li{display:flex;justify-content:space-between;gap:1em;padding:.3em 12px;border-bottom:1px solid #0002;user-select:text;font-size:max(17px,calc(var(--m)*25));text-align:right}
-.codes li b{white-space:nowrap}
 /* a phone held sideways: the number pad goes in two rows so nothing is cut off */
 @media (orientation:landscape) and (max-height:460px){.modal.net .keys{grid-template-columns:repeat(6,1fr);width:100%}
   .modal.net .keys i{display:none}.modal.net .keys [data-v=x]{grid-column:span 2}
   .modal.net .code.long b{min-height:40px;height:40px}}
-/* stacked on an upright screen, Back stays at the bottom */
-@media (orientation:portrait){.modal.net .row.backlast{flex-direction:column-reverse}}
 /* Back under the number pad is as tall as the number keys */
 .modal.net .keys + .pbtn{--h:max(44px,calc(var(--m)*76))}
 /* a code that did not work is said in red */
 .modal.net p.wrong{color:#a01a0c;font-weight:900}
 /* a list or panel that scrolls keeps the notepad's colours */
-.modal.net .body,.codes{scrollbar-width:thin;scrollbar-color:#b58a4e transparent}
-/* the shared list style indents; the code list sits in the middle */
-.modal.net .codes{padding:0;gap:0}
+.modal.net .body{scrollbar-width:thin;scrollbar-color:#b58a4e transparent}
 /* a sideways phone: the plans screen fits without scrolling */
 @media (orientation:landscape) and (max-height:460px){
-  .modal.net .body:has(.plans){gap:4px}
-  .modal.net .body:has(.plans) h2{font-size:32px}
+  .modal.net .body:has(.plans){gap:2px}
+  .modal.net .body:has(.plans) .note{padding-bottom:0}
+  .modal.net p.pages a{padding-top:2px;padding-bottom:2px}
+  .modal.net .body:has(.plans) h2{font-size:28px}
   .modal.net .body:has(.plans) p{font-size:16px;line-height:1.2}
   .modal.net .plan{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:8px;padding:4px 8px}
   .modal.net .plan small{flex-basis:100%;text-align:center}
   .modal.net .plan>span:first-child{font-size:16px}
   .modal.net .plan b{font-size:25px}
   .modal.net .plan .pbtn.gold{--h:44px;margin-top:4px}}
-/* the new code and its Copy button: one line on a sideways phone */
-.newcode{display:contents}
-@media (orientation:landscape) and (max-height:460px){
-  .newcode{display:flex;align-items:center;justify-content:center;gap:16px;width:100%}
-  .newcode .pbtn{flex:1}
-  .modal.net .newcode p.gift{white-space:nowrap;margin:0;font-size:36px;flex:none}
-  .modal.net .body:has(.codes){gap:4px}
-  .modal.net .body:has(.codes) h2{font-size:32px}
-  .modal.net .body:has(.codes)>p{font-size:17px;line-height:1.2}
-  .modal.net .codes{max-height:22vh;flex:none}}
-
-/* only whole codes show, never half a row above Back */
-.modal.net .codes{--li:max(36px,calc(var(--m)*52));max-height:28vh;max-height:round(down,28vh,var(--li));margin-bottom:6px;scroll-snap-type:y mandatory}
-.codes li{height:var(--li);box-sizing:border-box;align-items:center;flex:none;line-height:1.15;scroll-snap-align:start}
-@media (orientation:landscape){.modal.net .row.backlast .pbtn{flex:1 1 0}}
-@media (orientation:portrait){.modal.net .row.backlast .pbtn{flex:none}}
-@media (orientation:portrait){.modal.net .plan .pbtn.gold{--h:max(48px,calc(var(--m)*92))}}
-@media (orientation:landscape) and (max-height:460px){
-  .modal.net .codes{--li:30px;max-height:22vh;max-height:round(down,22vh,var(--li))}
-  .modal.net .plans{margin:3px 0}}
-
-/* phone: room for the canastra label under the outer games */
-@media (max-width:500px){html.strips .strip.down{padding-inline:14px}}
-
-/* a sideways phone: the waiting table stands beside its number and buttons, so nothing is cut off */
-@media (orientation:landscape) and (max-height:460px){
-  .modal.net:has(.chairs){width:min(100%,calc(var(--m)*1180))}
-  .modal.net .body:has(.chairs){display:grid;grid-template-columns:1fr 1.4fr;column-gap:16px;row-gap:8px;justify-items:center;align-items:center;align-content:center}
-  .modal.net .body:has(.chairs)>*{grid-column:1}
-  .modal.net .body:has(.chairs)>h2{grid-column:1/-1;grid-row:1}
-  .modal.net .body:has(.chairs)>.chairs{grid-column:2;grid-row:2/span 4}
+/* a plan that cannot be bought yet is grey, and so is its pill */
+.modal.net .plan:disabled{cursor:default;background:#e4e1d8;border-color:#8b918c;color:#55605a}
+.modal.net .plan:disabled:active{filter:none;transform:none}
+.plan .pbtn.soon{--h:calc(var(--m)*62);margin-top:calc(var(--m)*10);border-image:url('../art/pill-gray.png') 0 42 fill / 0 calc(var(--h) / 2) stretch;color:#6b716c;font-size:max(15px,calc(var(--m)*28))}
+/* the little gift box beside Back on the plans screen */
+.giftrow{--gb:max(44px,calc(var(--m)*60));display:grid;grid-template-columns:var(--gb) minmax(0,1fr) var(--gb);align-items:center;gap:calc(var(--m)*14);width:100%}
+.modal.net .giftrow>.pbtn{grid-column:2;width:auto;min-width:0}
+.giftbox{grid-column:3;grid-row:1;width:calc(var(--m)*60);height:calc(var(--m)*60);min-width:44px;min-height:44px;padding:5px;background:none;border:0;cursor:pointer}
+.giftbox img{display:block;width:100%;height:100%}
+.giftbox:active{transform:translateY(2px);filter:brightness(.9)}
+.giftbox:focus-visible{outline:3px solid var(--ink-g);border-radius:10px}
+/* the last line's tails were enough to raise a scrollbar */
+.modal.net .note{padding-bottom:3px}
+/* a wrong number adds a line or two; the keys give up the room for it */
+.modal.net .body:has(.keys):has(.wrong){gap:calc(var(--m)*8)}
+.modal.net .body:has(.wrong) .keys{gap:calc(var(--m)*7)}
+.modal.net .body:has(.wrong) .keys .pbtn{--h:max(44px,calc(var(--m)*62))}
+/* the waiting room: Leave and Start share a line, so the table fits without scrolling */
+.roominfo{width:100%;display:flex;flex-direction:column;align-items:center;gap:calc(var(--m)*10)}
+.roominfo:empty{display:none}
+.roominfo .code b{height:calc(var(--m)*86);min-height:46px}
+/* Copy and Share go with the table number: under it, or one on each side where height is short */
+.codebar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:calc(var(--m)*10) calc(var(--m)*14);width:100%}
+.codebar>.code{order:-1;flex-basis:100%;justify-content:center}
+.modal.net .codebar>.pbtn{--h:max(44px,calc(var(--m)*64));flex:0 1 calc(var(--m)*240);width:auto;min-width:120px}
+@media (orientation:landscape) and (min-height:461px){
+  .codebar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .codebar>.code{grid-column:2;grid-row:1}
+  .modal.net .codebar>.code b{width:calc(var(--m)*78)}
+  .modal.net .codebar>.pbtn{grid-row:1;width:100%;max-width:calc(var(--m)*240);min-width:0;padding-left:0;padding-right:0;font-size:max(16px,calc(var(--m)*30))}
+  .modal.net .codebar>[data-act=net-code-copy]{grid-column:1;justify-self:end}
+  .modal.net .codebar>[data-act=net-code-share]{grid-column:3;justify-self:start}
 }
-
-/* the number pad with a message under the boxes still fits a sideways phone */
+.roomfoot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:calc(var(--m)*10) calc(var(--m)*14);width:100%}
+.modal.net .roomfoot>p{flex-basis:100%}
+.modal.net .roomfoot>.pbtn{flex:1 1 auto;width:auto;min-width:0}
+.modal.net .roomfoot>.pbtn.gold{flex-grow:2}
 @media (orientation:landscape) and (max-height:460px){
-  .modal.net .body:has(.keys){gap:6px}
-  .modal.net .body:has(.keys) h2{font-size:32px}
-  .modal.net .body:has(.keys) .code b{min-height:40px;height:40px}
-  .modal.net .body:has(.keys) p.wrong{font-size:17px;line-height:1.15;text-wrap:wrap}
-}
+  .modal.net .body:has(.chairs){display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-items:center}
+  .modal.net .body:has(.chairs)>h2,.modal.net .body:has(.chairs)>.roomfoot{grid-column:1/-1}
+  .modal.net .body:has(.chairs)>.roomfoot{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+  .modal.net .body:has(.chairs)>.roomfoot>p,.modal.net .body:has(.chairs)>.roomfoot>.pbtn:only-of-type{grid-column:1/-1}
+  .modal.net .body:has(.chairs)>.roomfoot>.pbtn{width:100%}
+  .modal.net .body:has(.chairs)>h2{font-size:28px}
+  .modal.net .body:has(.chairs) p{font-size:14px;line-height:1.2}
+  .modal.net .roominfo{gap:4px}
+  .modal.net .roominfo:empty~.chairs{grid-column:1/-1}
+  .roominfo .code b{height:46px;min-height:0}
+  .modal.net .chairs .pbtn{--h:44px;font-size:16px}}
+/* the online menu and the host's choice of who can join */
+.netmenu{display:flex;flex-direction:column;align-items:center;gap:calc(var(--m)*10);width:100%}
+.who{display:flex;flex-direction:column;align-items:center;gap:4px;max-width:100%}
+.who small{font-weight:800;font-size:max(14px,calc(var(--m)*26))}
+.modal .who .seg button{padding:0 calc(var(--m)*20);font-size:max(15px,calc(var(--m)*30));white-space:nowrap}
+.modal .who .seg button[aria-pressed=true]{padding:0}
+@media (orientation:landscape) and (max-height:460px){
+  .netmenu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .netmenu .pbtn{width:100%;min-width:0}
+  .modal.net .body:has(.keys):has(.wrong){gap:3px}
+  .modal.net .body:has(.plan) .plan{padding-left:7px;padding-right:7px}
+  .modal.net:has(.plans){width:min(94vw,540px);max-width:94vw}
+  html:lang(es) .modal.net .body .plan .pbtn.gold{font-size:15px}
+  /* two columns of long words need the wider sheet */
+  .modal.net:has(.netmenu),.modal.net:has(.chairs){width:min(94vw,700px);max-width:94vw}}
+/* the morto: face down beside the deck until a team takes it; its place stays, so nothing jumps */
+html.strips .mid .pile.p0.gone{visibility:hidden}
+html.strips .mid .pile.p0 .count{white-space:nowrap;padding:1px 6px}
+html.strips.tall .mid{gap:3px;padding-left:3px;padding-right:3px}
+html.strips.tall .mid .pile.p0,html.strips.tall .mid .pile.p1,html.strips.tall .mid .pile.p2{margin:0 1px}
+html.strips.tall .mid .pile.p0 .count{font-size:10px;padding:1px 3px}
+html.strips.tall .mid .pile.p2 .count{padding:5px 7px}
+html.strips.tall .mid .btn{width:17.6vw;font-size:13px;padding:2px;border-width:1px;flex:1 1 0;max-width:92px;min-width:0}
+/* the name box turns a rude name away */
+.field .bad{color:#c40735}
+/* a narrow phone: the eight boxes of a free code share the width instead of running off it */
+@media (max-width:420px){.modal.net .code.long{width:100%;justify-content:center;gap:4px}
+  .modal.net .code.long b{min-width:0;width:auto;flex:0 1 44px;font-size:26px}.modal.net .code.long b:nth-child(4){margin-right:5px}}

@@ -3,8 +3,8 @@ import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as E from './engine.js?v=3';
 import { aiAct, hint as aiHint } from './ai.js?v=3';
-import { t, setLang } from './i18n.js?v=17';
-import { createOnline, SERVER, TESTING } from './online.js?v=23';
+import { t, setLang } from './i18n.js?v=23';
+import { createOnline, SERVER, TESTING } from './online.js?v=33';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -296,6 +296,10 @@ function renderTableStrips(opts, sc) {
       ${stripHTML(2, 's-t', opts)}
       <div class="mid">
         ${left}
+        <div class="pile p0${S.mortoTaken[0] || S.mortoTaken[1] ? ' gone' : ''}" aria-label="${t('morto')}">
+          <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
+          <span class="count">${t('morto')}</span>
+        </div>
         <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''} aria-label="${t('stock')}">
           <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
           <span class="count">${S.stock.length}</span>
@@ -659,10 +663,9 @@ const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], se
 
 function showTitle() {
   const save = loadGame();
-  const family = SERVER
-    ? `<button class="hbtn" data-act="net-online"><img src="art/ic-play.png" alt=""><span>${t('n_online')}</span></button>
-          <button class="hbtn" data-act="net-family"><img src="art/ic-family.png" alt=""><span>${t('playFamily')}</span></button>`
-    : `<button class="hbtn off" disabled><img src="art/ic-family.png" alt=""><span>${t('playFamily')}<small>${t('soon')}</small></span></button>`;
+  const people = SERVER
+    ? `<button class="hbtn" data-act="net-online"><img src="art/ic-play.png" alt=""><span>${t('n_online')}</span></button>`
+    : `<button class="hbtn off" disabled><img src="art/ic-play.png" alt=""><span>${t('n_online')}<small>${t('soon')}</small></span></button>`;
   const canContinue = unfinished(save);
   const lvDesc = { easy: t('easyD'), medium: t('mediumD'), hard: t('hardD') }[settings.level];
   const pick = (act, items, cur, cls = '') => `<div class="hseg ${cls}" role="group">${items.map(([v, label]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(cur) === String(v)}"><i>${esc(label)}</i></button>`).join('')}</div>`;
@@ -674,7 +677,7 @@ function showTitle() {
           <div class="brandmark"><img class="leaf" src="art/leaf.png" alt=""><div class="bm-sub">${t('tagline')}</div><img class="bm-logo" src="art/logo.png" alt="Canastra"></div>
           ${btn('play', 'ic-cards', t('play'), 'gold')}
           ${canContinue ? btn('continue', 'ic-play', t('continueGame')) : ''}
-          ${family}
+          ${people}
           ${btn('how-title', 'ic-book', t('howTo'))}
         </div>
         <div class="home-pad">

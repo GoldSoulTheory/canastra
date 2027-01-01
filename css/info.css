@@ -1,0 +1,23 @@
+/* the privacy, terms, refund and contact pages: the game's felt and cream paper, large text */
+@font-face{font-family:'Nunito';src:url('../font/Nunito.ttf') format('truetype');font-weight:200 1000;font-display:swap}
+html[data-show="pt"] [data-l]:not([data-l="pt"]),html[data-show="en"] [data-l]:not([data-l="en"]),html[data-show="es"] [data-l]:not([data-l="es"]){display:none}
+*{box-sizing:border-box}
+html{background:#6b3410 url('../art/wood.jpg') center/cover fixed}
+body{margin:0 auto;max-width:860px;padding:16px;font-family:'Nunito','Segoe UI',system-ui,sans-serif;color:#04290f;font-size:21px;line-height:1.5;font-weight:700}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.back,.lang,nav a{background:#fdeed3;border:3px solid #04290f;border-radius:99px;color:#04290f;font-weight:900;text-decoration:none}
+.back{display:inline-flex;align-items:center;min-height:56px;padding:0 28px}
+.lang{display:flex;padding:3px;gap:3px}
+.lang button{font:inherit;font-weight:900;color:#04290f;background:none;border:0;border-radius:99px;min-width:60px;min-height:44px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:#04290f;color:#fdeed3}
+main{background:#fdeed3;border:3px solid #04290f;border-radius:20px;padding:24px 32px 28px;box-shadow:0 8px 24px #0006}
+h1{margin:0 0 8px;font-size:38px;line-height:1.2;font-weight:900;text-wrap:balance}
+h2{margin:24px 0 4px;font-size:25px;line-height:1.25;font-weight:900}
+p{margin:0;text-wrap:pretty}
+main a{color:#04290f;font-weight:900;overflow-wrap:anywhere;text-underline-offset:3px}
+.when{margin-top:28px;font-size:18px;opacity:.8}
+nav{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:16px 0}
+nav a{display:inline-flex;align-items:center;min-height:52px;padding:0 24px}
+nav a[aria-current="page"]{background:#04290f;color:#fdeed3}
+a:focus-visible,button:focus-visible{outline:4px solid #ffc400;outline-offset:2px}
+@media (max-width:480px){body{font-size:19px;padding:10px}main{padding:18px 18px 22px}h1{font-size:30px}}

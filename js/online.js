@@ -1,13 +1,14 @@
 // Playing with people: the subscription screens, the waiting room and the line to the table server.
 // The cards and the rules of an online game live on the server (server/); this file never sees them all.
-import { t } from './i18n.js?v=17';
+import { rude } from './names.js?v=2';
+import { t } from './i18n.js?v=23';
 
 // The published game talks to the real table server. The testing copy (this computer, port 5192) talks
 // to the one running here; port 5193 shows the published game against that one, as a rehearsal.
 const HERE = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const TESTING = HERE && location.port === '5192';
 export const SERVER = TESTING || (HERE && location.port === '5193') ? 'ws://' + location.hostname + ':8787'
-  : location.hostname === 'goldsoultheory.github.io' ? 'wss://canastra-tables.loudmonkeygamesstudio.workers.dev' : '';
+  : ['goldsoultheory.github.io', 'canastra.loudmonkeygames.com'].includes(location.hostname) ? 'wss://canastra-tables.loudmonkeygamesstudio.workers.dev' : '';
 // Paying is not built yet: the plans with their pretend buttons are on the testing copy only.
 // Everywhere else a free code is the way in.
 const PAY = TESTING;
@@ -39,11 +40,9 @@ export function subState(now = Date.now()) {
 // the free week is given once: whoever had it before pays from the first day
 const subscribe = (plan) => write(SUB, { plan, start: Date.now() - (read(SUB) ? TRIAL : 0), cancelled: null });
 
-/** A question to the server about codes. */
-const codeApi = (path, body, key) => fetch(SERVER.replace(/^ws/, 'http') + '/code/' + path, {
-  method: 'POST', headers: key ? { Authorization: 'Bearer ' + encodeURIComponent(key) } : {}, body: JSON.stringify(body || {}),
-}).then((r) => r.json()).catch(() => ({ why: 'noconn' }));
-const spaced = (code) => code.slice(0, 4) + ' ' + code.slice(4);
+/** A free code typed in by a player, sent to the server. */
+const useCode = (body) => fetch(SERVER.replace(/^ws/, 'http') + '/code/use', { method: 'POST', body: JSON.stringify(body) })
+  .then((r) => r.json()).catch(() => ({ why: 'noconn' }));
 
 // ------------------------------------------------------------ screens and the connection
 export function createOnline(ui) {
@@ -54,10 +53,7 @@ export function createOnline(ui) {
   let tries = 0, retry = null, until = 0;
   let then = null;     // where to go once subscribed
   let code = '', codeWhy = '';
-  let taken = false;   // this device's code was typed on another device since
-  let gift = '', giftWhy = '', made = '';  // a free code being typed; the code just made
-  // the password for making codes, typed once a visit (the testing copy has its own)
-  let key = TESTING ? 'testing' : '';
+  let gift = '', giftWhy = '';  // a free code being typed
   let back = null;     // what the Back button of the screen on show does
 
   const screen = (title, body, goBack, wide = false, full = true) => {
@@ -70,6 +66,7 @@ export function createOnline(ui) {
 
   const mine = () => t(subState().phase === 'code' ? 'n_myFree' : 'n_mySub'); // a code is not a subscription
   function status(s) {
+    if (forLife(s)) return t('n_codeLife');
     if (s.phase === 'code') return t('n_codeUntil', new Date(s.until).toLocaleDateString(t('n_locale'), { month: 'long', day: 'numeric', year: 'numeric' }));
     if (s.phase === 'trial') return t('n_trialLeft', s.days);
     if (s.phase === 'paid') return t('n_paid', price(s.plan), s.days);
@@ -78,17 +75,21 @@ export function createOnline(ui) {
     return t('n_none');
   }
 
-  // the whole card is the button: one press starts the plan written on it
-  const card = (p, name, cost, every, go) => `<button class="plan" data-act="net-subscribe" data-v="${p}">
-    <span>${t(name)}</span><b>${t(cost)}</b><small>${t(every)}</small><span class="pbtn gold">${t(go)}</span></button>`;
+  // the whole card is the button: one press starts the plan written on it. Where paying is not built
+  // yet the card cannot be pressed and says so.
+  const forLife = (s) => s.phase === 'code' && s.until > Date.UTC(2150, 0);
+  const card = (p, name, cost, every, go) => `<button class="plan" data-act="net-subscribe" data-v="${p}"${PAY ? '' : ' disabled'}>
+    <span>${t(name)}</span><b>${t(cost)}</b><small>${t(every)}</small><span class="pbtn ${PAY ? 'gold' : 'soon'}">${t(PAY ? go : 'n_soonPay')}</span></button>`;
+  // free codes go in behind a small gift box beside Back: those who have one know
+  const giftBox = () => `<button class="giftbox" data-act="net-gift" aria-label="${t('n_haveCode')}"><img src="art/ic-gift.svg" alt=""></button>`;
+
+  // privacy, terms, refunds and contact: pages of their own, beside the prices
+  const pageLinks = () => `<p class="pages">${['privacy', 'terms', 'refunds', 'contact']
+    .map((page, i) => `<a href="${page}.html">${t('n_pages')[i]}</a>`).join('')}</p>`;
 
   function subscribeScreen(next = then) {
     then = next;
     const phase = subState().phase;
-    if (!PAY) return screen(t('n_subTitle'), `
-      ${taken ? `<p class="free wrong">${t('n_codeTaken')}</p>` : `<p>${t('n_subWhat').replace('. ', '.<br>')}</p>`}
-      ${pbtn('net-gift', t('n_haveCode'), 'gold')}
-      ${backBtn()}`, ui.showTitle);
     screen(t('n_subTitle'), `
       ${phase === 'ended' ? `<p>${t('n_ended')}</p>` : ''}
       <p>${t('n_subWhat').replace('. ', '.<br>')}</p>
@@ -97,18 +98,18 @@ export function createOnline(ui) {
         ${card('month', 'n_monthly', 'n_costM', 'n_everyM', 'n_startM')}
         ${card('year', 'n_yearly', 'n_costY', 'n_everyY', 'n_startY')}
       </div>
-      ${note(t('n_howCancel'))}
-      ${note(t('n_pretend'))}
-      <div class="row backlast">${backBtn()}${pbtn('net-gift', t('n_haveCode'))}</div>`, ui.showTitle);
+      ${PAY ? note(t('n_howCancel')) + note(t('n_pretend')) : ''}
+      <div class="giftrow">${backBtn()}${giftBox()}</div>
+      ${pageLinks()}`, onlineScreen);
   }
 
   function accountScreen() {
     const s = subState();
     screen(mine(), `
       <p>${status(s)}</p>
-      ${s.phase === 'code' || !PAY ? '' : s.phase === 'trial' || s.phase === 'paid' ? pbtn('net-cancel', t('n_cancel')) : pbtn('net-resume', t('n_seePlans'), 'gold')}
+      ${s.phase === 'code' ? pbtn('net-resume', t('n_seePlans')) : !PAY ? '' : s.phase === 'trial' || s.phase === 'paid' ? pbtn('net-cancel', t('n_cancel')) : pbtn('net-resume', t('n_seePlans'), 'gold')}
       ${PAY ? note(t('n_pretend')) : ''}
-      ${backBtn()}`, ui.showTitle);
+      ${backBtn()}`, onlineScreen);
   }
 
   function cancelScreen() {
@@ -118,46 +119,50 @@ export function createOnline(ui) {
       ${pbtn('net-cancel-yes', t('n_yesCancel'))}`, accountScreen);
   }
 
+  // one screen for playing with people. A name comes first: nothing that sits you down works without one.
+  const nameOf = (s) => String(s || '').replace(/[<>]/g, '').trim();
+  const savedName = () => { const n = nameOf(read(NAME)); return rude(n) ? '' : n; };
   function onlineScreen() {
     const s = subState();
-    if (!s.active) return subscribeScreen(onlineScreen);
+    const need = (act, label, cls = '') => pbtn(act, label, cls + ' needs-name', !savedName());
     screen(t('n_online'), `
-      <p>${status(s)}</p>
-      ${pbtn('net-find', t('n_find'), 'gold')}
-      ${s.phase === 'code' ? '' : pbtn('net-account', mine())}
-      ${backBtn()}`, ui.showTitle);
+      <p>${s.active ? status(s) : t('n_plansToPlay')}</p>
+      <label class="field"><span id="netAsk">${t('n_needName')}</span><input class="pbtn" id="netName" maxlength="12" autocomplete="off" value="${esc(savedName())}"></label>
+      <div class="netmenu">
+        ${s.active ? need('net-find', t('n_find'), 'gold') + need('net-host', t('n_newTable')) : ''}
+        ${need('net-join', t('n_joinTable'))}
+        ${s.active ? (forLife(s) ? '' : pbtn('net-account', mine())) : need('net-plans', t('n_seePlans'), 'gold')}
+        ${backBtn()}
+      </div>
+      ${s.active ? '' : note(t('n_joinFree'))}`, ui.showTitle);
+    const field = document.getElementById('netName');
+    field.oninput = () => {
+      write(NAME, nameOf(field.value) || null);
+      const bad = rude(field.value), ask = document.getElementById('netAsk');
+      ask.textContent = t(bad ? 'n_badName' : 'n_needName');
+      ask.classList.toggle('bad', bad);
+      for (const b of document.querySelectorAll('.needs-name')) b.disabled = !savedName();
+    };
+    field.onkeydown = (e) => { if (e.key === 'Enter') field.blur(); };
   }
-
-  function familyScreen() {
-    screen(t('playFamily'), `
-      <label class="field">${t('n_name')}<input class="pbtn" id="netName" maxlength="12" autocomplete="off" value="${esc(read(NAME) || '')}"></label>
-      ${pbtn('net-host', t('n_newTable'), 'gold')}
-      ${pbtn('net-join', t('n_joinTable'))}
-      ${['none', 'code'].includes(subState().phase) ? '' : pbtn('net-account', mine())}
-      ${backBtn()}`, ui.showTitle);
-  }
-  const typedName = () => {
-    const el = document.getElementById('netName');
-    if (el) write(NAME, el.value.trim() || null);
-    return read(NAME) || '';
-  };
 
   // the same number pad for a table code (4 digits) and a free code (8 digits)
   function pad(title, typed, length, act, goBack, why = '') {
     const key = (v, label = v) => `<button class="pbtn" data-act="${act}" data-v="${v}">${label}</button>`;
     screen(title, `
       <div class="code${length > 4 ? ' long' : ''}">${Array.from({ length }, (_, i) => `<b>${typed[i] || ''}</b>`).join('')}</div>
-      ${why ? `<p class="free wrong">${why}</p>` : ''}
+      <p class="free wrong">${why || '&nbsp;'}</p>
       <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => key(n)).join('')}<i></i>${key(0)}${key('x', '⌫')}</div>
       ${backBtn()}`, goBack);
   }
   const press = (typed, v, length) => (v === 'x' ? typed.slice(0, -1) : (typed + v).slice(0, length));
-  const codeScreen = () => pad(t('n_code'), code, 4, 'net-key', familyScreen, codeWhy);
+  const codeScreen = () => pad(t('n_code'), code, 4, 'net-key', onlineScreen, codeWhy);
   const giftScreen = () => pad(t('n_yourCode'), gift, 8, 'net-gift-key', () => subscribeScreen(), giftWhy);
 
   async function redeem() {
     const typed = gift;
-    const res = await codeApi('use', { code: typed });
+    // the pass already held goes along, so typing the same code again never adds time
+    const res = await useCode({ code: typed, had: read(PASS)?.pass, name: savedName() });
     if (gift !== typed || !document.querySelector('.code.long')) return; // backed out meanwhile
     gift = '';
     if (!res.pass) {
@@ -165,34 +170,7 @@ export function createOnline(ui) {
       return giftScreen();
     }
     write(PASS, { pass: res.pass, until: res.until });
-    taken = false;
     (then && then !== ui.showTitle ? then : onlineScreen)();
-  }
-
-  // ---------------------------------------------------------- making codes (the owner's screen)
-  async function makerScreen() {
-    const res = key ? await codeApi('list', null, key) : {};
-    if (!res.codes && !TESTING) return passScreen(res.why);
-    const when = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    screen('Free codes', `
-      <p>Each code gives 12&nbsp;months of online play and family tables, on one device at a time.</p>
-      ${pbtn('net-make', 'Make a new code', 'gold')}
-      ${made ? `<div class="newcode"><p class="gift">${spaced(made)}</p>${pbtn('net-copy', 'Copy the code')}</div>` : ''}
-      ${!res.codes ? '<p>Could not reach the server.</p>'
-        : `<ul class="codes">${res.codes.map((c) => `<li><b>${spaced(c.code)}</b><span>${c.until ? 'Used, ends ' + when(c.until) : 'Not used yet'}</span></li>`).join('')}</ul>`}
-      ${pbtn('net-back', 'Back')}`, ui.showTitle);
-  }
-
-  function passScreen(why) {
-    const says = { no: 'Wrong password.', wait: 'Too many tries. Wait an hour.', empty: 'Type your password first.' };
-    const typed = key;
-    key = '';
-    screen('Free codes', `
-      <label class="field">Password<input class="pbtn" id="netKey" type="password" autocomplete="current-password"></label>
-      ${typed || why === 'empty' ? `<p class="free wrong">${says[why] || 'Could not reach the server.'}</p>` : ''}
-      ${pbtn('net-open', 'Open', 'gold')}
-      ${pbtn('net-back', 'Back')}`, ui.showTitle);
-    document.getElementById('netKey').onkeydown = (e) => { if (e.key === 'Enter') actions['net-open'](); };
   }
 
   // ---------------------------------------------------------- the waiting room
@@ -201,21 +179,40 @@ export function createOnline(ui) {
     const who = s.type === 'empty' ? null : i === 0 ? t('you') : esc(s.name) + (s.off ? ' (' + t('n_away') + ')' : '');
     const where = i === 2 ? t('n_partner') : '';
     const inner = who ? `<div class="pbtn info ${i === 0 ? 'me' : ''}">${who}</div>`
-      : room.kind === 'family' ? `<button class="pbtn" data-act="net-sit" data-v="${i}">${t('n_sit')}</button>`
+      : room.kind === 'family' && !room.seats[0].stranger ? `<button class="pbtn" data-act="net-sit" data-v="${i}">${t('n_sit')}</button>`
         : `<div class="pbtn info empty">${t('n_empty')}</div>`;
     return `<div class="chair c${i}">${inner}${where ? `<small>${where}</small>` : ''}</div>`;
   }
-  function roomScreen() {
-    const family = room.kind === 'family';
-    const host = room.seats[0].host;
-    screen(family ? t('n_familyTable') : t('n_waiting'), `
-      ${family ? `<div class="code">${[...room.code].map((d) => `<b>${d}</b>`).join('')}</div>${note(t('n_codeShare'))}` : ''}
-      <div class="chairs">${[2, 1, 3, 0].map(chair).join('')}</div>
-      ${family ? (host ? pbtn('net-start', t('n_start'), 'gold') : note(t('n_hostWait')))
-        : note(`<span id="netFill">${fillText()}</span>`)}
-      ${pbtn('net-leave', t('n_leave'))}`, leave, false);
+  function copy(el, text, label, copied, failed) {
+    // the press always changes the button, whether the copy worked or not
+    const done = (ok) => {
+      el.textContent = ok ? copied : failed;
+      // grey while it says Copied, so it does not look like something left to press
+      if (ok) { el.disabled = true; setTimeout(() => { el.disabled = false; el.textContent = label; }, 2000); }
+    };
+    (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => done(true), () => {
+      const box = Object.assign(document.createElement('textarea'), { value: text });
+      document.body.append(box); box.select();
+      done(document.execCommand('copy')); box.remove();
+    });
   }
-  const fillText = () => t('n_fill', Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+
+  function roomScreen() {
+    const family = room.kind === 'family' && !room.seats[0].stranger;
+    const host = room.seats[0].host;
+    // a stranger sent to a friends' table is not given its number
+    const withCode = family && room.code;
+    // the countdown takes the place of a line that is already there, so the buttons never move off the panel
+    const fill = room.clock === 'fill' ? `<span id="netFill">${fillText()}</span>` : '';
+    screen(family ? t('n_familyTable') : t('n_waiting'), `
+      <div class="roominfo">${withCode ? `<div class="codebar"><div class="code">${[...room.code].map((d) => `<b>${d}</b>`).join('')}</div>${pbtn('net-code-copy', t('n_copy'), 'gold')}${navigator.share ? pbtn('net-code-share', t('n_share'), 'gold') : ''}</div>${note(fill || t(room.open ? 'n_codeShareAll' : 'n_codeShare'))}` : ''}${
+        family && host ? `<div class="who"><small>${t('n_who')}</small>${ui.seg('net-who', [[0, t('n_onlyFriends')], [1, t('n_anyone')]], room.open ? 1 : 0)}</div>` : ''}</div>
+      <div class="chairs">${[2, 1, 3, 0].map(chair).join('')}</div>
+      <div class="roomfoot">${family && !host && !fill ? note(t('n_hostWait')) : ''}${
+        fill && !withCode ? note(fill) : ''}
+        ${pbtn('net-leave', t('n_leave'))}${family && host ? pbtn('net-start', t('n_start'), 'gold') : ''}</div>`, leave, false);
+  }
+  const fillText = () => t(room?.kind === 'family' ? 'n_startsIn' : 'n_fill', Math.max(1, Math.ceil((until - Date.now()) / 1000)));
   setInterval(() => {
     const el = document.getElementById('netFill');
     if (el) el.textContent = fillText();
@@ -254,12 +251,17 @@ export function createOnline(ui) {
       const silent = m.why === 'gone' && query.mode === 'rejoin' && !playing && !room;
       const was = end();
       if (silent) return; // an old table from before: say nothing
-      // a pass that no longer works (the code was typed on another device since) is forgotten
-      if (m.why === 'sub') { if (query.pass) { write(PASS, null); taken = true; } return subscribeScreen(ui.showTitle); }
-      // a wrong table number goes straight back to the number pad
-      if (m.why === 'nocode' && query.mode === 'family-join') { code = ''; codeWhy = t('n_nocode'); return codeScreen(); }
+      // a pass that no longer works stops counting, but is kept so its code cannot start over
+      if (m.why === 'sub') {
+        if (query.pass && read(PASS)) write(PASS, { ...read(PASS), until: 0 });
+        return subscribeScreen(onlineScreen);
+      }
+      // a wrong table number goes straight back to the number pad, and so do too many of them
+      if ((m.why === 'nocode' || m.why === 'wait') && query.mode === 'family-join') {
+        code = ''; codeWhy = t(m.why === 'wait' ? 'n_codeWait' : 'n_nocode'); return codeScreen();
+      }
       if (!was) ui.showTitle();
-      return messageScreen(t({ full: 'n_full', nocode: 'n_nocode' }[m.why] || 'n_gone'), String(query.mode).startsWith('family') ? t('playFamily') : t('n_online'));
+      return messageScreen(t({ full: 'n_full', nocode: 'n_nocode', private: 'n_private' }[m.why] || 'n_gone'));
     }
     if (m.t === 'err') return ui.error(m.err);
     tries = 0;
@@ -292,8 +294,8 @@ export function createOnline(ui) {
   }
   // what shows the server this player may play: the pass from a code, or the pretend subscription
   const proof = () => (subState().phase === 'code' ? { pass: read(PASS).pass } : { sub: 'pretend' });
-  const findPublic = () => find({ mode: 'public', ...proof() }, t('n_online'));
-  const hostFamily = () => find({ mode: 'family-new', ...proof(), name: read(NAME) || '' }, t('playFamily'));
+  const findPublic = () => find({ mode: 'public', ...proof(), name: savedName() }, t('n_online'));
+  const hostTable = () => find({ mode: 'family-new', ...proof(), name: savedName() }, t('n_online'));
 
   function askLeave() {
     screen(t('n_leave'), `<p>${t('n_leaveAsk')}</p>
@@ -309,46 +311,36 @@ export function createOnline(ui) {
 
   const actions = {
     'net-online'() { onlineScreen(); },
-    'net-family'() { familyScreen(); },
     'net-back'() { (back || ui.showTitle)(); },
     'net-subscribe'(el) { subscribe(el.dataset.v); (then || ui.showTitle)(); },
     'net-account'() { accountScreen(); },
     'net-resume'() { subscribeScreen(accountScreen); },
+    'net-plans'() { if (savedName()) subscribeScreen(onlineScreen); },
     'net-cancel'() { cancelScreen(); },
     'net-cancel-yes'() { write(SUB, { ...read(SUB), cancelled: Date.now() }); accountScreen(); },
-    'net-find'() { findPublic(); },
-    'net-host'() { typedName(); if (!subState().active) return subscribeScreen(hostFamily); hostFamily(); },
-    'net-join'() { typedName(); code = ''; codeWhy = ''; codeScreen(); },
+    'net-find'() { if (savedName()) findPublic(); },
+    'net-host'() { if (savedName()) hostTable(); },
+    'net-join'() { if (!savedName()) return; code = ''; codeWhy = ''; codeScreen(); },
     'net-key'(el) {
       code = press(code, el.dataset.v, 4);
       if (code.length < 4) return codeScreen();
-      find({ mode: 'family-join', code, name: read(NAME) || '' }, t('playFamily'));
+      find({ mode: 'family-join', code, name: savedName(), ...(subState().phase === 'code' ? proof() : {}) }, t('n_online'));
     },
-    'net-gift'() { gift = ''; giftWhy = ''; giftScreen(); },
+    // a code is listed under a name, so the name comes first
+    'net-gift'() { if (!savedName()) return onlineScreen(); gift = ''; giftWhy = ''; giftScreen(); },
     'net-gift-key'(el) {
       if (gift.length === 8 && el.dataset.v !== 'x') return; // being checked
       gift = press(gift, el.dataset.v, 8); // the message stays, so the keys do not move under a finger
       giftScreen();
       if (gift.length === 8) redeem();
     },
-    'net-open'() {
-      key = document.getElementById('netKey').value.trim();
-      if (key) makerScreen(); else passScreen('empty');
+    'net-code-copy'(el) { copy(el, room.code, t('n_copy'), t('n_copied'), t('n_copyFail')); },
+    // the link of this page goes with the number, so a friend knows where to type it
+    'net-code-share'() {
+      const text = t('n_shareText', room.code, t('n_online'), t('n_joinTable'));
+      navigator.share({ text, url: location.origin + location.pathname }).catch(() => {}); // closing the menu is not an error
     },
-    async 'net-make'() { made = (await codeApi('new', null, key)).code || ''; makerScreen(); },
-    'net-copy'(el) {
-      // the press always changes the button, whether the copy worked or not
-      const done = (ok) => {
-        el.textContent = ok ? 'Copied' : 'Could not copy: write it down';
-        // grey while it says Copied, so it does not look like something left to press
-        if (ok) { el.disabled = true; setTimeout(() => { el.disabled = false; el.textContent = 'Copy the code'; }, 2000); }
-      };
-      (navigator.clipboard?.writeText(made) || Promise.reject()).then(() => done(true), () => {
-        const box = Object.assign(document.createElement('textarea'), { value: made });
-        document.body.append(box); box.select();
-        done(document.execCommand('copy')); box.remove();
-      });
-    },
+    'net-who'(el) { send({ t: 'open', open: el.dataset.v === '1' }); },
     'net-sit'(el) { send({ t: 'sit', seat: (Number(el.dataset.v) + room.seat) % 4 }); },
     'net-start'() { send({ t: 'start' }); },
     'net-leave'() { leave(); },
@@ -360,7 +352,6 @@ export function createOnline(ui) {
     if (!SERVER) return;
     const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
     if (TESTING && !reloaded) { write(SEAT, null); write(SUB, null); write(PASS, null); } // opened anew: a new player, no old table
-    if (new URLSearchParams(location.search).has('codes')) return makerScreen();
     const seat = read(SEAT);
     if (seat) return connect({ mode: 'rejoin', ...seat });
   }
