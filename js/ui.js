@@ -176,7 +176,7 @@ function fitGames() {
       const room = (across ? strip.clientWidth : strip.clientHeight) - 22;
       for (const m of melds) {
         const inside = (room - side) / ((m.children.length - 1) * side);
-        m.style.setProperty('--vis', m.dataset.open ? '0.36' : Math.max(least, Math.min(most, inside)).toFixed(3));
+        m.style.setProperty('--vis', Math.max(least, Math.min(most, inside)).toFixed(3));
       }
     };
     const fits = () => items.every((el) => el.offsetLeft >= 0 && el.offsetTop >= 0
@@ -203,6 +203,33 @@ function fitGames() {
     let lo = least, hi = full;
     while (hi - lo > 0.004) { const mid = (lo + hi) / 2; set(w, mid); if (fits()) lo = mid; else hi = mid; }
     set(w, lo);
+  }
+  openUp();
+}
+// A tapped game spreads out over the table. The others keep their size and place.
+function openUp() {
+  let felt = document.querySelector('.felt');
+  if (!felt) return;
+  // an upright phone gives the felt no box of its own: use the table around it
+  if (!felt.clientHeight) felt = felt.parentElement;
+  for (const m of document.querySelectorAll('.strip .meld[data-open]')) {
+    const wrap = m.parentElement, strip = m.closest('.strip');
+    const across = strip.classList.contains('across');
+    const size = across ? 'offsetWidth' : 'offsetHeight';
+    const card = m.firstElementChild;
+    const side = card[size], before = wrap[size], closed = parseFloat(m.style.getPropertyValue('--vis'));
+    const room = (across ? felt.clientWidth : felt.clientHeight) - (before - m[size]) - 12;
+    const most = (room - side) / ((m.children.length - 1) * side);
+    m.style.setProperty('--vis', Math.max(closed, Math.min(0.36, most)).toFixed(3));
+    const grown = wrap[size] - before;
+    if (grown <= 0) continue;
+    wrap.style[across ? 'marginRight' : 'marginBottom'] = -grown + 'px';
+    strip.classList.add('lifted');
+    wrap.classList.add('lifted');
+    // slide it back if it would run off the table
+    const a = wrap.getBoundingClientRect(), b = felt.getBoundingClientRect();
+    const over = across ? a.right - b.right + 6 : a.bottom - b.bottom + 6;
+    if (over > 0) wrap.style[across ? 'left' : 'top'] = -over + 'px';
   }
 }
 function ribbon(seat, sc) {
@@ -265,8 +292,10 @@ function renderTableStrips(opts, sc) {
         </div>
         <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''} aria-label="${t('discard')}">
           ${n ? cardHTML(top, { zone: 'disc' }) : '<div class="slot"></div>'}
-          ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
-          <span class="count">${t('cards', n)}${n > 1 ? `<small>${t('seeAll')}</small>` : ''}</span>
+          <div class="side">
+            ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
+            <span class="count">${t('cards', n)}${n > 1 ? `<small>${t('seeAll')}</small>` : ''}</span>
+          </div>
         </div>
         ${right}
       </div>
@@ -839,11 +868,16 @@ Object.assign(actions, {
 const OWN_SOUND = new Set(['card', 'draw', 'take', 'main', 'meld', 'discard', 'undo', 'menu-undo', 'sound']);
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
-  if (!el || el.disabled) return;
-  unlock();
-  const fn = actions[el.dataset.act];
-  if (!OWN_SOUND.has(el.dataset.act)) play('tick');
-  if (fn) fn(el);
+  // an opened game lies over the table: a tap anywhere else puts it back
+  const shut = openGames.size > 0 && !(el && el.dataset.act === 'expand' && openGames.has(el.dataset.key));
+  if (shut) openGames.clear();
+  if (el && !el.disabled) {
+    unlock();
+    const fn = actions[el.dataset.act];
+    if (!OWN_SOUND.has(el.dataset.act)) play('tick');
+    if (fn) fn(el);
+  }
+  if (shut && document.querySelector('.meldwrap.lifted')) render();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
