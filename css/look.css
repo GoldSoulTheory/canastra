@@ -524,26 +524,30 @@ html.strips.tall .mid .btn{width:17.6vw;font-size:13px;padding:2px;border-width:
 /* the game on the title notepad, and the page to choose one */
 .home-pad .gamebtn{width:calc(var(--u)*634);--h:calc(var(--u)*80);font-size:calc(var(--u)*46)}
 .pick{--p:min(calc(100vw / 1280),calc(100dvh / 800));position:fixed;inset:0;display:flex;background:url(../art/wood.jpg) center/cover;font-family:var(--ui)}
-.pick .board{flex:1;margin:calc(var(--p)*8) calc(var(--p)*14);border-radius:calc(var(--p)*26);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(var(--p)*22);
+.pick .board{flex:1;margin:calc(var(--p)*8) calc(var(--p)*14);border-radius:calc(var(--p)*26);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:calc(var(--p)*15);
  background:url(../art/tex-dark.jpg);box-shadow:0 0 0 1px #0008,inset 0 0 calc(var(--p)*60) #0007;position:relative}
 .pick .board::before{content:"";position:absolute;inset:calc(var(--p)*9);border:calc(var(--p)*2.5) dashed #d9c48a;border-radius:calc(var(--p)*20);pointer-events:none;opacity:.85}
 .pick h2{margin:0;color:var(--cream);font-weight:900;font-size:calc(var(--p)*58);line-height:1;text-shadow:0 3px 4px #0009}
-.pick .gs{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--p)*22);width:calc(var(--p)*1150)}
-.pick .g{--f:#0c5a2a;position:relative;height:calc(var(--p)*252);border:0;padding:0;border-radius:calc(var(--p)*22);overflow:hidden;font-family:inherit;color:var(--ink-g);text-align:right;cursor:pointer;
+.pick .gs{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--p)*16) calc(var(--p)*22);width:calc(var(--p)*1180)}
+.pick .g{--f:#0c5a2a;position:relative;height:calc(var(--p)*188);border:0;padding:0;border-radius:calc(var(--p)*22);overflow:hidden;font-family:inherit;color:var(--ink-g);text-align:right;cursor:pointer;
  background:#f8e8cb url(../art/cream.png) center/135% 250%;box-shadow:0 calc(var(--p)*7) calc(var(--p)*16) #000a,0 0 0 calc(var(--p)*3) #e9d5a6}
 .pick .g .pic{position:absolute;inset:0 30% 0 0;-webkit-mask:linear-gradient(90deg,#000 48%,#0000 98%);mask:linear-gradient(90deg,#000 48%,#0000 98%);
  background:radial-gradient(circle at 38% 45%,#fff4,#0000 65%),linear-gradient(var(--f),var(--f)),url(../art/tex-light.jpg);background-blend-mode:normal,color,normal}
 .pick .g .pic img,.pick .g .pic i{position:absolute;width:calc(var(--p)*132);height:calc(var(--p)*185);left:calc(var(--p)*var(--x));top:calc(var(--p)*var(--y));transform:rotate(calc(var(--r)*1deg));border-radius:calc(var(--p)*10);background:#fff;box-shadow:0 calc(var(--p)*4) calc(var(--p)*9) #0009}
 .pick .g .pic i{width:calc(var(--p)*132);border:calc(var(--p)*7) solid #fff;box-sizing:border-box;background:repeating-linear-gradient(45deg,#0000 0 6px,#fff3 6px 8px),repeating-linear-gradient(-45deg,#a3173f 0 6px,#8a1034 6px 8px)}
-.pick .g .tx{position:absolute;right:calc(var(--p)*22);top:0;bottom:0;width:46%;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:calc(var(--p)*10)}
-.pick .g b{font-weight:900;font-size:calc(var(--p)*45);line-height:.98}
+.pick .g .tx{position:absolute;right:calc(var(--p)*22);top:0;bottom:0;width:46%;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:calc(var(--p)*5)}
+.pick .g b{font-weight:900;font-size:calc(var(--p)*39);line-height:.98}
 .pick .g small{font-weight:800;font-size:calc(var(--p)*27);line-height:1.1}
-.pick .g .go{--h:calc(var(--p)*56);height:var(--h);min-width:calc(var(--p)*190);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:calc(var(--p)*28);margin-top:calc(var(--p)*6);padding:0 calc(var(--p)*18);box-sizing:border-box;border-image:url(../art/pill-gold.png) 0 42 fill / 0 calc(var(--h) / 2) stretch}
+.pick .g .go{--h:calc(var(--p)*47);height:var(--h);min-width:calc(var(--p)*190);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:calc(var(--p)*28);margin-top:calc(var(--p)*3);padding:0 calc(var(--p)*18);box-sizing:border-box;border-image:url(../art/pill-gold.png) 0 42 fill / 0 calc(var(--h) / 2) stretch}
 .pick .g.on{box-shadow:0 calc(var(--p)*7) calc(var(--p)*16) #000a,0 0 0 calc(var(--p)*7) #ffce1f}
 .pick .g.on .go{border-image:none;background:#0b3f16;color:#fffaf0;border-radius:99px}
 .pick .g.off{cursor:default}.pick .g.off .pic{filter:saturate(.7);opacity:.8}
 .pick .g.off .go{border-image-source:url(../art/pill-gray.png);color:#4d5650}
 .pick .back{--h:calc(var(--p)*64);height:var(--h);width:calc(var(--p)*360);border:0;background:none;font-family:inherit;font-weight:900;font-size:calc(var(--p)*34);color:var(--ink-g);border-image:url(../art/pill-cream.png) 0 42 fill / 0 calc(var(--h) / 2) stretch}
-@media(orientation:portrait){.pick{--p:min(calc(100vw / 640),calc(100dvh / 1360))}.pick .gs{grid-template-columns:1fr;width:calc(var(--p)*580)}.pick h2{font-size:calc(var(--p)*62)}}
+@media(orientation:portrait){.pick{--p:min(calc(100vw / 640),calc(100dvh / 1480))}.pick .gs{grid-template-columns:1fr;width:calc(var(--p)*580)}.pick h2{font-size:calc(var(--p)*62)}}
 /* phone held upright: the two table buttons keep room around their words and inside the tray */
-@media (max-width:480px){html.strips .mid #btnTake,html.strips .mid #btnDraw,html.strips .mid #btnMeld,html.strips .mid #btnDisc{font-size:.9em;padding:4px}}
+@media (max-width:480px){html.strips .mid #btnTake,html.strips .mid #btnDraw,html.strips .mid #btnMeld,html.strips .mid #btnDisc{font-size:min(.9em,3.2vw);padding:4px 1px}}
+/* small screens: only the points, so the tags do not cover the next game */
+@media (max-width:480px),(max-height:430px){.badge .w{display:none}}
+.strip.points .badge .w{display:none}
+@media (max-width:340px){html.strips .mid #btnTake,html.strips .mid #btnDraw,html.strips .mid #btnMeld,html.strips .mid #btnDisc{font-size:2.9vw}html.strips .edge-l .ribbon,html.strips .edge-r .ribbon{font-size:10px}}

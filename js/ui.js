@@ -1,12 +1,14 @@
-// The screen: title, table, menus. The rules live in engine.js and ai.js (Brazilian), classic.js and classicAi.js (Classic Canasta).
+// The screen: title, table, menus. The rules live in engine.js and ai.js (Brazilian), runs.js (Buraco, Tranca, Burraco) and sets.js (American, Hand and Foot).
 import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import * as brazilian from './engine.js?v=4';
 import * as brazilianAi from './ai.js?v=4';
-import * as classic from './classic.js?v=1';
-import * as classicAi from './classicAi.js?v=1';
-import { t, setLang, setGame } from './i18n.js?v=40';
-import { createOnline, SERVER, TESTING } from './online.js?v=50';
+import * as runs from './runs.js?v=1';
+import * as runsAi from './runsAi.js?v=1';
+import * as sets from './sets.js?v=1';
+import * as setsAi from './setsAi.js?v=1';
+import { t, setLang, setGame } from './i18n.js?v=43';
+import { createOnline, SERVER, TESTING } from './online.js?v=53';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -16,25 +18,34 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
-const defaults = { sound: true, lang: TESTING ? 'en' : 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit', game: 'brazilian', sortClassic: 'rank' };
-const TARGET = 5000;
+const defaults = { sound: true, lang: TESTING ? 'en' : 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit', game: 'brazilian', sortSets: 'rank' };
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 setEnabled(settings.sound);
 
 // ------------------------------------------------------------ which card game
-const GAMES = { brazilian: { rules: brazilian, ai: brazilianAi, save: 'canastra.save' }, classic: { rules: classic, ai: classicAi, save: 'canastra.save.classic' } };
+const GAMES = {
+  brazilian: { rules: brazilian, ai: brazilianAi, save: 'canastra.save' },
+  american: { rules: sets.american, ai: setsAi.american, save: 'canastra.save.american' },
+  buraco: { rules: runs.buraco, ai: runsAi.buraco, save: 'canastra.save.buraco' },
+  handfoot: { rules: sets.handfoot, ai: setsAi.handfoot, save: 'canastra.save.handfoot' },
+  tranca: { rules: runs.tranca, ai: runsAi.tranca, save: 'canastra.save.tranca' },
+  burraco: { rules: runs.burraco, ai: runsAi.burraco, save: 'canastra.save.burraco' },
+};
 if (!GAMES[settings.game]) settings.game = 'brazilian';
 let game = 'brazilian', E = brazilian; // the game on the table and its rules
 function useGame(g) { game = g; E = GAMES[g].rules; setGame(g); }
-const isClassic = () => game === 'classic';
-const sortKey = () => (isClassic() ? 'sortClassic' : 'sort');
+const target = () => E.target ?? 5000;
+const sortKey = () => (E.stacks ? 'sortSets' : 'sort');
+// the 3s a player lays down for a new card
+const isSpecial = (c) => (E.isSpecial ?? isRed3)(c);
+const mustLay = () => S.hands[HUMAN].filter(isSpecial).length > (E.american && !E.hasOpened(S) ? 1 : 0);
 
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
 function saveGame() { if (S) localStorage.setItem(GAMES[game].save, JSON.stringify({ S, match })); }
 function loadGame() { const d = safeParse(localStorage.getItem(GAMES[game].save)); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) { E.upgradeRound(d.S); E.endIfStuck(d.S); } return d && d.S && d.match ? d : null; }
 function clearSave() { localStorage.removeItem(GAMES[game].save); }
-const matchDone = (m) => Math.max(...m.total) >= TARGET && m.total[0] !== m.total[1];
+const matchDone = (m) => (E.rounds ? m.round >= E.rounds : Math.max(...m.total) >= target()) && m.total[0] !== m.total[1];
 // A match still going: also one closed on the score screen between two rounds.
 const unfinished = (save) => !!save && !(save.match.counted && matchDone(save.match));
 
@@ -136,23 +147,26 @@ function statusMsg(opts) {
   if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
   if (!sel.size) {
     if (mustCard) return useTop();
-    const start = isClassic() && !E.hasOpened(S) ? t('firstNeeds', S.need[0]) : '';
+    const whole = E.specialHand?.(S);
+    if (whole) return { main: t('wholeHand', whole.points), sub: t('selMeldSub') };
+    const start = E.stacks && !E.hasOpened(S) ? t('firstNeeds', S.need[0]) : '';
     return { main: t('selNone'), sub: start || t('selNoneSub'), brief: start };
   }
   if (opts.newMeld) return { main: t('selMeld'), sub: t('selMeldSub') };
   if (opts.addTo.length === 1) return { main: t('selAdd'), sub: t('selAddOne') };
   if (opts.addTo.length) return { main: t('selAdd'), sub: t('selAddMany'), brief: t('selAddMany') };
   if (opts.first) return { main: t('needMore', opts.first.have, opts.first.need), sub: '' };
-  if (opts.blocked === 'pair' || opts.blocked === 'black3') return { main: t('e_' + opts.blocked), sub: '' };
+  if (['pair', 'pure', 'keepLast', 'lastWild'].includes(opts.blocked)) return { main: t('e_' + opts.blocked), sub: '' };
   if (mustCard && (opts.blocked === 'mustUse' || sel.size === 1)) return useTop();
   if (opts.blocked === 'keepOne') return { main: t('e_keepOne'), sub: '' };
-  if (sel.size === 1 && S.hands[HUMAN].some(isRed3)) return { main: t('e_layRed3'), sub: '' };
+  if (sel.size === 1 && mustLay()) return { main: t('e_layRed3'), sub: '' };
   if (sel.size === 1) return { main: t('selDiscard'), sub: t('selDiscardSub') };
   if (sel.size === 2) return { main: t('selMore'), sub: t('selMoreSub') };
   return { main: t('selBad'), sub: t('selBadSub') };
 }
 
-const roundLine = () => `${t('round', match.round)} · ${t('toScore', TARGET)}`;
+const goal = () => (E.rounds ? t('ofRounds', E.rounds) : t('toScore', target()));
+const roundLine = () => `${t('round', match.round)} · ${goal()}`;
 // Both teams' running totals, and which of them just changed (so it can bounce).
 function scores() {
   const live = E.liveScore(S);
@@ -163,11 +177,14 @@ function scores() {
 }
 function meldHTML(m, team, idx, opts, across = false) {
   const open = openGames.has(team + ':' + idx);
-  const cards = m.cards.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild ? x.pos : null })).join('');
+  const can = E.isCanastra(m);
+  // a finished canasta of matching cards never grows: a small pile is enough
+  const shown = E.stacks && can && !open ? m.cards.slice(-3) : m.cards;
+  const cards = shown.map((x) => cardHTML(x.c, { zone: team === 0 ? 'our' : 'their', as: x.wild && shown === m.cards ? x.pos : null })).join('');
   const target = team === 0 && opts && opts.addTo.includes(idx);
   const hinted = team === 0 && hintState && hintState.type === 'add' && hintState.idx === idx;
-  const can = E.isCanastra(m);
-  const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${t(E.isClean(m) ? 'realB' : 'sujaB')}</span>` : '';
+  const word = can && t(m.rank === 'W' ? 'wildB' : E.isClean(m) ? 'realB' : 'sujaB');
+  const badge = can ? `<span class="badge ${E.isClean(m) ? 'real' : 'suja'}">${E.bonus ? `<span class="w">${word} </span>+${E.bonus(m)}` : word}</span>` : '';
   const attrs = target ? `data-act="meld" data-idx="${idx}" role="button" tabindex="0"`
     : `data-act="expand" data-key="${team}:${idx}" role="button" tabindex="0" aria-expanded="${open}"`;
   const shiny = shine && shine.team === team && shine.idx === idx;
@@ -188,7 +205,7 @@ function fitGames() {
     if (!items.length) continue;
     const across = strip.classList.contains('across');
     const melds = [...strip.querySelectorAll('.meld')];
-    const least = across ? 0.21 : 0.135; // the smallest part of a covered card that shows its rank
+    const least = across ? 0.21 : E.stacks && document.documentElement.classList.contains('tall') ? 0.18 : 0.135; // the smallest part of a covered card that shows its rank
     const full = across ? 0.25 : 0.22;
     // cards w wide, each covered one showing up to `most` of itself
     const set = (w, most) => {
@@ -203,7 +220,7 @@ function fitGames() {
     const fits = () => items.every((el) => el.offsetLeft >= 0 && el.offsetTop >= 0
       && el.offsetLeft + el.offsetWidth <= strip.clientWidth - 8 && el.offsetTop + el.offsetHeight <= strip.clientHeight - 8);
     const biggest = () => {
-      let lo = 20, hi = max;
+      let lo = 14, hi = max;
       set(hi, least);
       if (fits()) return hi;
       while (hi - lo > 1) { const mid = (lo + hi) / 2; set(mid, least); if (fits()) lo = mid; else hi = mid; }
@@ -225,7 +242,18 @@ function fitGames() {
     while (hi - lo > 0.004) { const mid = (lo + hi) / 2; set(w, mid); if (fits()) lo = mid; else hi = mid; }
     set(w, lo);
   }
+  shortTags();
   openUp();
+}
+// Where two tags in a strip would touch, they show only their points.
+function shortTags() {
+  for (const strip of document.querySelectorAll('.strip')) {
+    strip.classList.remove('points');
+    if (!E.bonus) continue;
+    const tags = [...strip.querySelectorAll('.badge')].map((b) => b.getBoundingClientRect());
+    const touch = tags.some((a, i) => tags.some((b, j) => j > i && a.left < b.right + 4 && a.right > b.left - 4 && a.top < b.bottom && a.bottom > b.top));
+    strip.classList.toggle('points', touch);
+  }
 }
 // A tapped game spreads out over the table. The others keep their size and place.
 function openUp() {
@@ -261,7 +289,7 @@ function ribbon(seat, sc) {
   const queen = isQueen(seat), crown = queen ? '<img class="crown" src="art/crown.svg" alt="">' : '';
   return `<div class="ribbon ${team === 0 ? 'us' : 'them'}${turn}${queen ? ' queen' : ''}"><b>${crown}${esc(seatName(seat))}</b>`
     + `<span class="pts${sc.bumps[team]}">${t('pts', sc.total[team])}</span><span>${t('cards', S.hands[seat].length)}</span>`
-    + `${S.mortoTaken[team] ? `<span>${t('mortoTaken')}</span>` : ''}</div>`;
+    + `${(S.feet ? E.inFoot(S, seat) : S.mortoTaken[team]) ? `<span>${t('mortoTaken')}</span>` : ''}</div>`;
 }
 function stripHTML(seat, cls, opts) {
   const team = seat % 2;
@@ -286,7 +314,8 @@ function actionState(opts) {
     else if (opts.addTo.length === 1) { mainLabel = t('addTo'); mainOn = true; }
     else if (opts.addTo.length > 1) { mainLabel = t('addTo'); }
   }
-  const discOn = play && sel.size === 1 && !mustPending && !S.hands[HUMAN].some(isRed3);
+  const discOn = play && sel.size === 1 && !mustPending && !mustLay();
+  if (play && !sel.size && E.specialHand?.(S)) { mainOn = true; mainCls = 'gold'; }
   return { mine, play, mustPending, mainLabel, mainOn, mainCls, discOn };
 }
 function renderTableStrips(opts, sc) {
@@ -295,8 +324,9 @@ function renderTableStrips(opts, sc) {
   const a = actionState(opts);
   const myDraw = humanTurn() && S.phase === 'draw';
   const pc = myDraw ? E.pileCheck(S) : { ok: false };
-  const blocked = top && (isWild(top) || isBlack3(top));
-  const frozen = isClassic() && S.discard.some((c) => isWild(c) || isRed3(c));
+  const blocked = top && (E.blocks ? E.blocks(top) : isWild(top) || isBlack3(top));
+  // the second hand in the middle: your own foot, the dead hands left, or none at all
+  const spare = E.american ? null : S.feet ? S.feet[HUMAN].length : S.mortos ? S.mortos.length : !(S.mortoTaken[0] || S.mortoTaken[1]);
   const btn = (id, act, cls, label, on) => `<button class="btn ${cls}" id="${id}" data-act="${act}" ${on ? '' : 'disabled'}>${label}</button>`;
   const left = a.play ? btn('btnMeld', 'main', a.mainCls, a.mainLabel, a.mainOn) : btn('btnDraw', 'draw', 'blue', t('draw'), myDraw);
   const right = a.play ? btn('btnDisc', 'discard', 'pink', t('discardBtn'), a.discOn)
@@ -311,7 +341,7 @@ function renderTableStrips(opts, sc) {
       ${stripHTML(2, 's-t', opts)}
       <div class="mid">
         ${left}
-        ${isClassic() ? '' : `<div class="pile p0${S.mortoTaken[0] || S.mortoTaken[1] ? ' gone' : ''}" aria-label="${t('morto')}">
+        ${spare == null ? '' : `<div class="pile p0${spare ? '' : ' gone'}" aria-label="${t('morto')}">
           <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
           <span class="count">${t('morto')}</span>
         </div>`}
@@ -322,7 +352,7 @@ function renderTableStrips(opts, sc) {
         <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''} aria-label="${t('discard')}">
           ${n ? cardHTML(top, { zone: 'disc' }) : '<div class="slot"></div>'}
           <div class="side">
-            ${blocked || frozen ? `<span class="blocked">${t(blocked ? 'blocked' : 'frozen')}</span>` : ''}
+            ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
             <span class="count">${t('cards', n)}${n > 1 ? `<small>${t('seeAll')}</small>` : ''}</span>
           </div>
         </div>
@@ -337,7 +367,7 @@ function renderTableStrips(opts, sc) {
 function handHTML(mine, mustPending) {
   return sortedHand().map((c) => cardHTML(c, {
     zone: 'hand', star: isWild(c), newTag: fresh.has(c.id) && fresh.size <= 2,
-    cls: [isRed3(c) && mine ? 'r3' : '', sel.has(c.id) ? 'sel' : '', fresh.has(c.id) ? 'fresh' : '', mustPending && c.id === S.mustUse ? 'must' : '',
+    cls: [isSpecial(c) && mine ? 'r3' : '', sel.has(c.id) ? 'sel' : '', fresh.has(c.id) ? 'fresh' : '', mustPending && c.id === S.mustUse ? 'must' : '',
       hintState && hintState.ids && hintState.ids.includes(c.id) ? 'hint' : ''].join(' '),
     attrs: `data-act="card" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc(cardName(c))}"`,
   })).join('');
@@ -432,7 +462,7 @@ function flashErr(err) {
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   const map = {
     red3: t('e_red3'), layRed3: t('e_layRed3'), invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
-    need: t('e_need'), pair: t('e_pair'), black3: t('e_black3'), mustTake: t('e_mustTake'),
+    need: t('e_need'), pair: t('e_pair'), pure: t('e_pure'), keepLast: t('e_keepLast'), lastWild: t('e_lastWild'), notBack: t('e_notBack'), wildDisc: t('e_wildDisc'),
     mustUse: mustCard ? t('e_mustUse', cardName(mustCard)) : t('e_phase'),
   };
   flash(map[err] || t('e_invalid'));
@@ -444,7 +474,7 @@ function popRed3(cards, mine) {
   const el = document.createElement('div');
   el.className = 'r3pop' + (mine ? ' mine' : '');
   const sparks = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30 + Math.round(Math.random() * 14)}deg;--d:${70 + Math.round(Math.random() * 50)}px;--s:${0.7 + Math.random() * 0.7}">♥</i>`).join('');
-  el.innerHTML = `<div class="r3cards">${cards.map((c) => cardHTML(c)).join('')}</div><div class="r3plus">+${cards.length * 100}</div>${sparks}`;
+  el.innerHTML = `<div class="r3cards">${cards.map((c) => cardHTML(c)).join('')}</div>${E.american ? '' : `<div class="r3plus">+${cards.length * 100}</div>`}${sparks}`;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1700);
 }
@@ -465,6 +495,8 @@ function drainEvents(human) {
   for (const ev of evs) {
     if (ev.type === 'over') continue;
     const n = seatName(ev.seat);
+    if (ev.seat === HUMAN && ev.type === 'bonus') { flash(t('f_bonus', ev.n)); play('bonus'); continue; } // American: cards for the first melds
+    if (ev.seat === HUMAN && ev.type === 'extra') { fresh.clear(); ev.ids.forEach((id) => fresh.add(id)); flash(t('f_extra', ev.n)); play('draw'); continue; }
     if (human && ev.seat === HUMAN) {
       if (ev.type === 'red3') { /* the button handler plays the animation */ }
       else if (ev.type === 'morto') { flash(t('f_morto')); play('bonus'); }
@@ -502,7 +534,7 @@ function startMatch(level) {
 }
 function startRound() {
   runId++;
-  S = E.newRound({ starter: match.starter, manual: [HUMAN], totals: match.total });
+  S = E.newRound({ starter: match.starter, manual: [HUMAN], totals: match.total, round: match.round });
   match.counted = false;
   sel.clear(); undoStack = []; fresh.clear(); hintState = null; turnLog = []; logSeat = -1;
   zonePrev = {}; animate = false; dealing = true; lastScore = null; openGames.clear();
@@ -562,7 +594,7 @@ const actions = {
   card(el) {
     if (!humanTurn()) return;
     const id = Number(el.dataset.id);
-    if (S.phase === 'draw' && !isRed3(S.hands[HUMAN].find((c) => c.id === id) || {})) { flash(t('e_drawFirst')); return; }
+    if (S.phase === 'draw' && !isSpecial(S.hands[HUMAN].find((c) => c.id === id) || {})) { flash(t('e_drawFirst')); return; }
     if (sel.has(id)) { sel.delete(id); play('deselect'); } else { sel.add(id); play('select'); }
     hintState = null;
     render();
@@ -591,12 +623,13 @@ const actions = {
       const n = S.hands[HUMAN].length - before;
       S.hands[HUMAN].slice(-n).forEach((c) => fresh.add(c.id));
       render();
-      showReveal([S.hands[HUMAN].find((c) => c.id === S.mustUse)], t(isClassic() ? 'pileTop' : 'tookPile', n));
+      showReveal([S.hands[HUMAN].find((c) => c.id === S.mustUse) || r.top], t(E.stacks ? 'pileTop' : 'tookPile', n));
     }
   },
   main() {
     const o = currentOptions();
     const ids = [...sel];
+    if (!ids.length && E.specialHand?.(S)) { human(() => E.actMeld(S, S.hands[HUMAN].map((c) => c.id))); return; }
     let r = null;
     if (o.red3) {
       const cards = S.hands[HUMAN].filter((c) => ids.includes(c.id));
@@ -684,7 +717,7 @@ const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], se
 function showTitle() {
   useGame(settings.game);
   const save = loadGame();
-  const people = SERVER && !isClassic()
+  const people = SERVER && game === 'brazilian'
     ? `<button class="hbtn" data-act="net-online"><img src="art/ic-play.png" alt=""><span>${t('n_online')}</span></button>`
     : `<button class="hbtn off" disabled><img src="art/ic-play.png" alt=""><span>${t('n_online')}<small>${t('soon')}</small></span></button>`;
   const canContinue = unfinished(save);
@@ -710,7 +743,7 @@ function showTitle() {
           ${pick('level', [['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]], settings.level)}
           <div class="desc">${lvDesc}</div>
           <hr>
-          <div class="goal">${t('gameTo', TARGET)}</div>
+          <div class="goal">${E.rounds ? t('gameRounds', E.rounds) : t('gameTo', target())}</div>
           <hr>
           ${pick('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], settings.lang, 'lang')}
           <h4>${t('textSize')}</h4>
@@ -722,10 +755,12 @@ function showTitle() {
 
 // The page where the card game is chosen. The pictures are the game's own cards.
 const PICKS = [
-  ['brazilian', '#0c6a30', [['9H', -38, 62, -24], ['10H', 12, 38, -14], ['JH', 66, 26, -4], ['QH', 122, 28, 7], ['KH', 176, 44, 18]]],
-  ['classic', '#a3173f', [['KC', -30, 48, -20], ['KD', 28, 28, -9], ['KS', 88, 22, 2], ['KH', 148, 32, 13]]],
-  ['handfoot', '#1d4f8f', [['', 40, -66, -10], ['', 104, -74, 0], ['', 168, -62, 10], ['QC', -30, 74, -16], ['AH', 34, 62, -6], ['JD', 98, 66, 5]]],
-  ['buraco', '#b5651d', [['10S', 40, -58, -10], ['JS', 104, -68, 0], ['QS', 168, -58, 10], ['KD', -30, 74, -16], ['KC', 34, 62, -6], ['KH', 98, 66, 5]]],
+  ['brazilian', '#0c6a30', [['9H', -38, 42, -24], ['10H', 12, 20, -14], ['JH', 66, 8, -4], ['QH', 122, 10, 7], ['KH', 176, 26, 18]]],
+  ['american', '#1d4f8f', [['AC', -24, 30, -18], ['AD', 36, 12, -8], ['AS', 98, 8, 3], ['AH', 160, 18, 14]]],
+  ['buraco', '#b5651d', [['8S', -40, 20, -4], ['9S', 4, 18, -2], ['10S', 48, 16, 0], ['JS', 92, 16, 2], ['QS', 136, 18, 4], ['KS', 180, 20, 6]]],
+  ['handfoot', '#a3173f', [['', 50, -84, -10], ['', 112, -92, 0], ['', 174, -82, 10], ['QC', -30, 46, -16], ['QH', 34, 34, -6], ['QD', 98, 36, 5]]],
+  ['tranca', '#5b2c83', [['3D', -26, 34, -18], ['3H', 30, 16, -8], ['JC', 104, 12, 2], ['QC', 148, 16, 9], ['KC', 190, 26, 16]]],
+  ['burraco', '#0f6f78', [['5D', -34, 8, -12], ['KS', 30, 30, 9], ['7C', 88, -14, -6], ['10H', 138, 34, 15], ['Joker1', 184, 0, 3]]],
 ];
 function openPick() {
   const pic = ([card, x, y, turn]) => { const at = `style="--x:${x};--y:${y};--r:${turn}"`; return card ? `<img src="cards/${card}.svg" alt="" ${at}>` : `<i ${at}></i>`; };
@@ -888,10 +923,13 @@ function showRoundEnd() {
               ${row(t('rowMelds'), sc[0].meldPts, sc[1].meldPts)}
               ${row(t('rowCan'), sc[0].canBonus, sc[1].canBonus, canSub(sc[0]), canSub(sc[1]))}
               ${row(t('rowRed3'), sc[0].red3Pts, sc[1].red3Pts, '', '', false)}
+              ${row(t('rowWhole'), sc[0].special || 0, sc[1].special || 0, '', '', false)}
+              ${row(t('rowMorto'), sc[0].mortoPts || 0, sc[1].mortoPts || 0, '', '', false)}
+              ${row(t('rowPenalty'), sc[0].penalty || 0, sc[1].penalty || 0, '', '', false)}
               ${row(t('rowOut'), sc[0].outBonus, sc[1].outBonus, '', '', false)}
               ${row(t('rowHand'), sc[0].handPts, sc[1].handPts)}
               <tr class="tot"><td>${t('rowTotal')}</td>${cell(sc[0].total).replace('+', '')}${cell(sc[1].total).replace('+', '')}</tr>
-              <tr class="game"><td>${t('rowGame')} (${t('toScore', TARGET)})</td><td>${us}</td><td>${them}</td></tr>
+              <tr class="game"><td>${t('rowGame')}${E.rounds ? '' : ` (${goal()})`}</td><td>${us}</td><td>${them}</td></tr>
             </table>`}
           </div>
         </div>

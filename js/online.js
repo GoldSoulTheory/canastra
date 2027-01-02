@@ -1,7 +1,7 @@
 // Playing with people: the subscription screens, the waiting room and the line to the table server.
 // The cards and the rules of an online game live on the server (server/); this file never sees them all.
 import { rude } from './names.js?v=2';
-import { t } from './i18n.js?v=40';
+import { t } from './i18n.js?v=43';
 
 // The published game talks to the real table server. The testing copy (this computer, port 5192) talks
 // to the one running here; port 5193 shows the published game against that one, as a rehearsal.
