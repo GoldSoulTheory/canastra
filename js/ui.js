@@ -1,10 +1,10 @@
 // The screen: title, table, menus. All rules live in engine.js and ai.js.
 import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
-import * as E from './engine.js?v=3';
-import { aiAct, hint as aiHint } from './ai.js?v=3';
-import { t, setLang } from './i18n.js?v=23';
-import { createOnline, SERVER, TESTING } from './online.js?v=33';
+import * as E from './engine.js?v=4';
+import { aiAct, hint as aiHint } from './ai.js?v=4';
+import { t, setLang } from './i18n.js?v=26';
+import { createOnline, SERVER, TESTING } from './online.js?v=38';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };

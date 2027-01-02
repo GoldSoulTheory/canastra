@@ -2,7 +2,7 @@
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
 import {
   enumerateMelds, extendMeld, isCanastra, isClean, pileCheck, topMoves, actDraw, actTakePile, actMeld, actAdd, actDiscard,
-} from './engine.js?v=3';
+} from './engine.js?v=4';
 
 const wildCount = (m) => m.cards.filter((x) => x.wild).length;
 
@@ -16,6 +16,7 @@ function wildAllowed(level, kind, resulting, handLeft, mustHit) {
 }
 
 // Cards to try adding together: one at a time, plus pairs (a card that bridges a gap and the one after it).
+// extCandidates adds whole runs: what could be a game of its own belongs on the one it carries on.
 function additions(hand, m, level) {
   const list = hand.map((c) => [c]);
   if (level === 'easy') return list;
@@ -27,8 +28,9 @@ function additions(hand, m, level) {
 function extCandidates(st, level) {
   const seat = st.turn, t = seat % 2, hand = st.hands[seat];
   const out = [];
+  const runs = st.melds[t].length ? enumerateMelds(hand).map((e) => e.meld.cards.map((x) => x.c)) : [];
   st.melds[t].forEach((m, idx) => {
-    for (const cards of additions(hand, m, level)) {
+    for (const cards of [...additions(hand, m, level), ...runs]) {
       const r = extendMeld(m, cards);
       if (!r) continue;
       const addsWild = wildCount(r) > wildCount(m);
@@ -66,7 +68,7 @@ function newCandidates(st, level) {
     const mustHit = st.mustUse != null && ids.includes(st.mustUse);
     if (hasWild && !wildAllowed(level, 'new', e.meld, hand.length - ids.length, mustHit)) continue;
     const emptying = hand.length - ids.length <= 1; // going for the dead hand or going out
-    if (level !== 'easy' && !mustHit && !emptying && e.meld.cards.length < 7 && crowdsOwnGame(st, e.meld)) continue;
+    if (!mustHit && !emptying && e.meld.cards.length < 7 && crowdsOwnGame(st, e.meld)) continue;
     out.push({ ids, score: (mustHit ? 1000 : 0) + e.meld.cards.length * 10 - (hasWild ? 15 : 0) });
   }
   return out.sort((a, b) => b.score - a.score);
@@ -125,6 +127,13 @@ function simulateTake(st, level) {
 
 function wantsPile(st, level) {
   if (!pileCheck(st).ok) return false;
+  // a small pile is not worth a second game right beside one the team already has
+  if (st.discard.length < 6) {
+    const sim = structuredClone(st);
+    actTakePile(sim);
+    const m = pileCardMove(sim);
+    if (m && m.type === 'meld' && m.meld.cards.length < 7 && crowdsOwnGame(sim, m.meld)) return false;
+  }
   if (level === 'easy') return Math.random() < 0.3 && simulateTake(st, level) != null;
   const gain = simulateTake(st, level);
   if (gain == null) return false;
@@ -142,7 +151,9 @@ function pileCardMove(st, anyWay = false) {
     const old = move.type === 'add' ? st.melds[t][move.idx] : null;
     const addsWild = wildCount(move.meld) > (old ? wildCount(old) : 0);
     const makesCan = move.meld.cards.length >= 7 && !(old && isCanastra(old));
-    const score = (makesCan ? 100 : 0) - (addsWild ? 50 : 0) + (old ? 1 : 0) + move.ids.length * 2;
+    // a good partner carries on the team's game instead of starting another one beside it
+    const beside = !old && move.meld.cards.length < 7 && crowdsOwnGame(st, move.meld);
+    const score = (makesCan ? 100 : 0) - (addsWild ? 50 : 0) - (beside ? 40 : 0) + (old ? 1 : 0) + move.ids.length * 2;
     return { move, score, dirties: addsWild && !!old && isCanastra(old) && isClean(old) };
   }).filter((x) => anyWay || !x.dirties).sort((a, b) => b.score - a.score);
   return scored.length ? scored[0].move : null;

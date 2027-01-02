@@ -295,6 +295,12 @@ export function topMoves(st) {
     }
   });
   for (const { meld } of enumerateMelds(hand, top.id)) {
+    // three or more cards that carry on a game already on the table
+    const run = meld.cards.map((x) => x.c);
+    st.melds[t].forEach((m, idx) => {
+      const longer = extendMeld(m, run);
+      if (longer && !breaksKeepOne(st, hand.length - run.length, longer)) moves.push({ type: 'add', idx, ids: run.map((c) => c.id), meld: longer });
+    });
     if (!breaksKeepOne(st, hand.length - meld.cards.length, meld)) moves.push({ type: 'meld', ids: meld.cards.map((x) => x.c.id), meld });
   }
   return moves;

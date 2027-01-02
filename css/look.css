@@ -86,6 +86,9 @@ html.strips .mid .btn{background:none;box-shadow:none;border:1px solid transpare
   color:var(--ink-g);font-weight:900;font-size:clamp(15px,1.6vw,21px)}
 html.strips .mid #btnDraw,html.strips .mid #btnMeld{border-image:url('../art/rect-gold.png') 40 fill / 22px / 0 stretch}
 html.strips .mid .btn:disabled,html.strips .mid #btnMeld:disabled,html.strips .mid #btnDraw:disabled{border-image:url('../art/rect-gray.png') 40 fill / 22px / 0 stretch;color:#6b716c}
+/* throw away / take the pile: strong pink, so it never looks faded beside the gold one */
+html.strips .mid #btnDisc:not(:disabled),html.strips .mid #btnTake:not(:disabled){border-image:url('../art/rect-pink.png') 38 fill / 20px / 0 stretch;color:#111}
+html.strips .mid #btnDisc:disabled,html.strips .mid #btnTake:disabled{border-image:url('../art/rect-pink.png') 38 fill / 20px / 0 stretch;color:#fff;filter:brightness(.72) saturate(.7)}
 .mid .pile .count{background:var(--ink-g);color:var(--cream)}
 .pile .blocked{background:#c40735;font-weight:800}
 
