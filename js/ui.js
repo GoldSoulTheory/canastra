@@ -1,10 +1,12 @@
-// The screen: title, table, menus. All rules live in engine.js and ai.js.
+// The screen: title, table, menus. The rules live in engine.js and ai.js (Brazilian), classic.js and classicAi.js (Classic Canasta).
 import { play, unlock, setEnabled } from './sound.js';
 import { rankNum, isWild, isBlack3, isRed3, points } from './cards.js';
-import * as E from './engine.js?v=4';
-import { aiAct, hint as aiHint } from './ai.js?v=4';
-import { t, setLang } from './i18n.js?v=26';
-import { createOnline, SERVER, TESTING } from './online.js?v=38';
+import * as brazilian from './engine.js?v=4';
+import * as brazilianAi from './ai.js?v=4';
+import * as classic from './classic.js?v=1';
+import * as classicAi from './classicAi.js?v=1';
+import { t, setLang, setGame } from './i18n.js?v=40';
+import { createOnline, SERVER, TESTING } from './online.js?v=50';
 
 const HUMAN = 0;
 const SPEED = { slow: 1500, normal: 1000, fast: 450, instant: 0 };
@@ -14,15 +16,24 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ settings & saves
-const defaults = { sound: true, lang: TESTING ? 'en' : 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit' };
+const defaults = { sound: true, lang: TESTING ? 'en' : 'pt', big: false, speed: 'normal', level: 'medium', sort: 'suit', game: 'brazilian', sortClassic: 'rank' };
 const TARGET = 5000;
 let settings = { ...defaults, ...safeParse(localStorage.getItem('canastra.settings')) };
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 setEnabled(settings.sound);
+
+// ------------------------------------------------------------ which card game
+const GAMES = { brazilian: { rules: brazilian, ai: brazilianAi, save: 'canastra.save' }, classic: { rules: classic, ai: classicAi, save: 'canastra.save.classic' } };
+if (!GAMES[settings.game]) settings.game = 'brazilian';
+let game = 'brazilian', E = brazilian; // the game on the table and its rules
+function useGame(g) { game = g; E = GAMES[g].rules; setGame(g); }
+const isClassic = () => game === 'classic';
+const sortKey = () => (isClassic() ? 'sortClassic' : 'sort');
+
 function saveSettings() { localStorage.setItem('canastra.settings', JSON.stringify(settings)); }
-function saveGame() { if (S) localStorage.setItem('canastra.save', JSON.stringify({ S, match })); }
-function loadGame() { const d = safeParse(localStorage.getItem('canastra.save')); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) { E.upgradeRound(d.S); E.endIfStuck(d.S); } return d && d.S && d.match ? d : null; }
-function clearSave() { localStorage.removeItem('canastra.save'); }
+function saveGame() { if (S) localStorage.setItem(GAMES[game].save, JSON.stringify({ S, match })); }
+function loadGame() { const d = safeParse(localStorage.getItem(GAMES[game].save)); if (d && d.match && !d.match.total) d.match.total = [0, 0]; if (d && d.S) { E.upgradeRound(d.S); E.endIfStuck(d.S); } return d && d.S && d.match ? d : null; }
+function clearSave() { localStorage.removeItem(GAMES[game].save); }
 const matchDone = (m) => Math.max(...m.total) >= TARGET && m.total[0] !== m.total[1];
 // A match still going: also one closed on the score screen between two rounds.
 const unfinished = (save) => !!save && !(save.match.counted && matchDone(save.match));
@@ -98,7 +109,7 @@ function sortedHand() {
   const h = S.hands[HUMAN].slice();
   const suitKey = (c) => (c.r === 'JK' ? 99 : SUIT_ORDER[c.s]);
   const rk = (c) => (c.r === 'JK' ? 99 : rankNum(c.r));
-  if (settings.sort === 'rank') h.sort((a, b) => rk(a) - rk(b) || suitKey(a) - suitKey(b));
+  if (settings[sortKey()] === 'rank') h.sort((a, b) => rk(a) - rk(b) || suitKey(a) - suitKey(b));
   else h.sort((a, b) => suitKey(a) - suitKey(b) || rk(a) - rk(b));
   return h;
 }
@@ -117,7 +128,7 @@ function statusMsg(opts) {
     if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
     const pc = E.pileCheck(S);
     if (pc.ok) return { main: t('yourTurn'), sub: t('subDraw') };
-    const why = t('why_' + pc.reason === 'why_phase' ? 'why_empty' : 'why_' + pc.reason);
+    const why = t(pc.reason === 'phase' ? 'why_empty' : 'why_' + pc.reason, pc.need);
     return { main: t('yourTurn'), sub: t('subDrawNoPile', why), brief: why };
   }
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
@@ -125,11 +136,14 @@ function statusMsg(opts) {
   if (opts.red3) return { main: t('selRed3'), sub: t('selRed3Sub') };
   if (!sel.size) {
     if (mustCard) return useTop();
-    return { main: t('selNone'), sub: t('selNoneSub') };
+    const start = isClassic() && !E.hasOpened(S) ? t('firstNeeds', S.need[0]) : '';
+    return { main: t('selNone'), sub: start || t('selNoneSub'), brief: start };
   }
   if (opts.newMeld) return { main: t('selMeld'), sub: t('selMeldSub') };
   if (opts.addTo.length === 1) return { main: t('selAdd'), sub: t('selAddOne') };
   if (opts.addTo.length) return { main: t('selAdd'), sub: t('selAddMany'), brief: t('selAddMany') };
+  if (opts.first) return { main: t('needMore', opts.first.have, opts.first.need), sub: '' };
+  if (opts.blocked === 'pair' || opts.blocked === 'black3') return { main: t('e_' + opts.blocked), sub: '' };
   if (mustCard && (opts.blocked === 'mustUse' || sel.size === 1)) return useTop();
   if (opts.blocked === 'keepOne') return { main: t('e_keepOne'), sub: '' };
   if (sel.size === 1 && S.hands[HUMAN].some(isRed3)) return { main: t('e_layRed3'), sub: '' };
@@ -282,6 +296,7 @@ function renderTableStrips(opts, sc) {
   const myDraw = humanTurn() && S.phase === 'draw';
   const pc = myDraw ? E.pileCheck(S) : { ok: false };
   const blocked = top && (isWild(top) || isBlack3(top));
+  const frozen = isClassic() && S.discard.some((c) => isWild(c) || isRed3(c));
   const btn = (id, act, cls, label, on) => `<button class="btn ${cls}" id="${id}" data-act="${act}" ${on ? '' : 'disabled'}>${label}</button>`;
   const left = a.play ? btn('btnMeld', 'main', a.mainCls, a.mainLabel, a.mainOn) : btn('btnDraw', 'draw', 'blue', t('draw'), myDraw);
   const right = a.play ? btn('btnDisc', 'discard', 'pink', t('discardBtn'), a.discOn)
@@ -296,10 +311,10 @@ function renderTableStrips(opts, sc) {
       ${stripHTML(2, 's-t', opts)}
       <div class="mid">
         ${left}
-        <div class="pile p0${S.mortoTaken[0] || S.mortoTaken[1] ? ' gone' : ''}" aria-label="${t('morto')}">
+        ${isClassic() ? '' : `<div class="pile p0${S.mortoTaken[0] || S.mortoTaken[1] ? ' gone' : ''}" aria-label="${t('morto')}">
           <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
           <span class="count">${t('morto')}</span>
-        </div>
+        </div>`}
         <div class="pile p1" ${myDraw ? 'data-act="draw"' : ''} aria-label="${t('stock')}">
           <div class="stack">${backHTML()}${backHTML()}${backHTML()}</div>
           <span class="count">${S.stock.length}</span>
@@ -307,7 +322,7 @@ function renderTableStrips(opts, sc) {
         <div class="pile p2${n ? '' : ' emptypile'}" ${n ? 'data-act="pile" role="button" tabindex="0"' : ''} aria-label="${t('discard')}">
           ${n ? cardHTML(top, { zone: 'disc' }) : '<div class="slot"></div>'}
           <div class="side">
-            ${blocked ? `<span class="blocked">${t('blocked')}</span>` : ''}
+            ${blocked || frozen ? `<span class="blocked">${t(blocked ? 'blocked' : 'frozen')}</span>` : ''}
             <span class="count">${t('cards', n)}${n > 1 ? `<small>${t('seeAll')}</small>` : ''}</span>
           </div>
         </div>
@@ -336,7 +351,7 @@ function renderDockStrips(opts, sc) {
     <div class="bar">
       ${ribbon(HUMAN, sc)}
       <div class="say">${esc(m.main)}${net && mine && net.clock === 'turn' ? `<b id="clock">${clockText()}</b>` : ''}${m.brief ? `<small>${esc(m.brief)}</small>` : ''}</div>
-      <span class="tools"><button class="btn ghost small" data-act="sort">${t(settings.sort === 'suit' ? 'sortSuit' : 'sortRank')}</button>
+      <span class="tools"><button class="btn ghost small" data-act="sort">${t(settings[sortKey()] === 'suit' ? 'sortSuit' : 'sortRank')}</button>
       <button class="round" data-act="menu" aria-label="${t('menu')}">${MENU_ICON}</button></span>
     </div>
     <div class="hand" id="hand">${handHTML(mine, mustPending)}</div>`;
@@ -417,6 +432,7 @@ function flashErr(err) {
   const mustCard = S.mustUse != null ? S.hands[HUMAN].find((c) => c.id === S.mustUse) : null;
   const map = {
     red3: t('e_red3'), layRed3: t('e_layRed3'), invalid: t('e_invalid'), keepOne: t('e_keepOne'), phase: t('e_phase'),
+    need: t('e_need'), pair: t('e_pair'), black3: t('e_black3'), mustTake: t('e_mustTake'),
     mustUse: mustCard ? t('e_mustUse', cardName(mustCard)) : t('e_phase'),
   };
   flash(map[err] || t('e_invalid'));
@@ -455,6 +471,7 @@ function drainEvents(human) {
       else if ((ev.type === 'add' || ev.type === 'meld') && ev.canastra) { flash(t('f_canastra'), 1800); play('canastra'); shine = { team: ev.seat % 2, idx: ev.idx }; confetti(46); }
       else if (ev.type === 'meld' || ev.type === 'add') pulses.push('.strip.ours .games');
       else if (ev.type === 'discard') pulses.push('.pile.p2');
+      else if (ev.type === 'pile') { fresh.clear(); ev.ids.forEach((id) => fresh.add(id)); if (ev.ids.length) flash(t('tookPile', ev.n)); play('take'); }
       continue;
     }
     if (ev.seat !== logSeat) { logSeat = ev.seat; turnLog = []; }
@@ -479,12 +496,13 @@ function drainEvents(human) {
 // ------------------------------------------------------------ flow
 function startMatch(level) {
   settings.level = level; saveSettings();
+  useGame(settings.game);
   match = { level, total: [0, 0], round: 1, starter: 0, counted: false };
   startRound();
 }
 function startRound() {
   runId++;
-  S = E.newRound({ starter: match.starter, manual: [HUMAN] });
+  S = E.newRound({ starter: match.starter, manual: [HUMAN], totals: match.total });
   match.counted = false;
   sel.clear(); undoStack = []; fresh.clear(); hintState = null; turnLog = []; logSeat = -1;
   zonePrev = {}; animate = false; dealing = true; lastScore = null; openGames.clear();
@@ -513,7 +531,7 @@ async function cpuLoop() {
     await sleep(ms === 0 ? 25 : ms);
     while (paused) { await sleep(150); if (id !== runId) return; }
     if (id !== runId) return;
-    aiAct(S, match.level);
+    GAMES[game].ai.aiAct(S, match.level);
     drainEvents(false);
     saveGame();
     render();
@@ -526,6 +544,7 @@ function human(fn, { snapshot = false, clearSel = true } = {}) {
   const before = snapshot ? structuredClone(S) : null;
   const r = fn();
   if (!r.ok) { flashErr(r.err); return r; }
+  $('toast').hidden = true; // a hint is about the move before this one
   // once a new card has been seen (the morto, a red 3's replacement) there is no going back
   if (S.events.some((e) => e.type === 'morto' || e.type === 'red3')) undoStack = [];
   else if (snapshot) undoStack.push(before);
@@ -572,7 +591,7 @@ const actions = {
       const n = S.hands[HUMAN].length - before;
       S.hands[HUMAN].slice(-n).forEach((c) => fresh.add(c.id));
       render();
-      showReveal([S.hands[HUMAN].find((c) => c.id === S.mustUse)], t('tookPile', n));
+      showReveal([S.hands[HUMAN].find((c) => c.id === S.mustUse)], t(isClassic() ? 'pileTop' : 'tookPile', n));
     }
   },
   main() {
@@ -611,7 +630,7 @@ const actions = {
   },
   hint() {
     if (!humanTurn()) return;
-    const h = aiHint(S);
+    const h = GAMES[game].ai.hint(S);
     if (!h) { flash(t('f_noHint')); return; }
     hintState = h;
     sel.clear();
@@ -624,7 +643,7 @@ const actions = {
     render();
   },
   sound() { settings.sound = !settings.sound; setEnabled(settings.sound); saveSettings(); render(); play('bonus'); },
-  sort() { settings.sort = settings.sort === 'suit' ? 'rank' : 'suit'; saveSettings(); render(); },
+  sort() { const k = sortKey(); settings[k] = settings[k] === 'suit' ? 'rank' : 'suit'; saveSettings(); render(); },
   lang(el) { settings.lang = el.dataset.v; setLang(settings.lang); document.documentElement.lang = settings.lang === 'pt' ? 'pt-BR' : settings.lang; saveSettings(); refreshAll(); },
   pile() { openPile(); },
   expand(el) { const k = el.dataset.key; if (openGames.has(k)) openGames.delete(k); else openGames.add(k); render(); },
@@ -633,6 +652,7 @@ const actions = {
 
 function refreshAll() {
   if (overlayKind === 'title') showTitle();
+  else if (overlayKind === 'pick') openPick();
   else if (overlayKind === 'menu') openMenu();
   else if (overlayKind === 'how') openHow(howReturn);
   else if (overlayKind === 'round') showRoundEnd();
@@ -662,8 +682,9 @@ const seg = (act, items, cur) => `<div class="seg" role="group">${items.map(([v,
 const langSeg = () => seg('lang', [['pt', 'PT'], ['en', 'EN'], ['es', 'ES']], settings.lang);
 
 function showTitle() {
+  useGame(settings.game);
   const save = loadGame();
-  const people = SERVER
+  const people = SERVER && !isClassic()
     ? `<button class="hbtn" data-act="net-online"><img src="art/ic-play.png" alt=""><span>${t('n_online')}</span></button>`
     : `<button class="hbtn off" disabled><img src="art/ic-play.png" alt=""><span>${t('n_online')}<small>${t('soon')}</small></span></button>`;
   const canContinue = unfinished(save);
@@ -682,6 +703,9 @@ function showTitle() {
         </div>
         <div class="home-pad">
           <div class="rings">${'<img src="art/ring.png" alt="">'.repeat(8)}</div>
+          <h4>${t('game')}</h4>
+          <button class="hbtn gamebtn" data-act="pick"><span>${t('tagline')} &nbsp;›</span></button>
+          <hr>
           <h4>${t('difficulty')}</h4>
           ${pick('level', [['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]], settings.level)}
           <div class="desc">${lvDesc}</div>
@@ -694,6 +718,24 @@ function showTitle() {
         </div>
       </div>
     </div>`, true);
+}
+
+// The page where the card game is chosen. The pictures are the game's own cards.
+const PICKS = [
+  ['brazilian', '#0c6a30', [['9H', -38, 62, -24], ['10H', 12, 38, -14], ['JH', 66, 26, -4], ['QH', 122, 28, 7], ['KH', 176, 44, 18]]],
+  ['classic', '#a3173f', [['KC', -30, 48, -20], ['KD', 28, 28, -9], ['KS', 88, 22, 2], ['KH', 148, 32, 13]]],
+  ['handfoot', '#1d4f8f', [['', 40, -66, -10], ['', 104, -74, 0], ['', 168, -62, 10], ['QC', -30, 74, -16], ['AH', 34, 62, -6], ['JD', 98, 66, 5]]],
+  ['buraco', '#b5651d', [['10S', 40, -58, -10], ['JS', 104, -68, 0], ['QS', 168, -58, 10], ['KD', -30, 74, -16], ['KC', 34, 62, -6], ['KH', 98, 66, 5]]],
+];
+function openPick() {
+  const pic = ([card, x, y, turn]) => { const at = `style="--x:${x};--y:${y};--r:${turn}"`; return card ? `<img src="cards/${card}.svg" alt="" ${at}>` : `<i ${at}></i>`; };
+  const one = ([id, color, cards]) => {
+    const on = id === settings.game, off = !GAMES[id], [name, what] = t('g_' + id);
+    return `<button class="g${on ? ' on' : off ? ' off' : ''}" style="--f:${color}" data-act="pick-game" data-v="${id}"${off ? ' disabled' : ''}>
+      <span class="pic">${cards.map(pic).join('')}</span><span class="tx"><b>${name}</b><small>${what}</small><span class="go">${t(on ? 'g_on' : off ? 'g_soon' : 'g_choose')}</span></span></button>`;
+  };
+  openOverlay('pick', `<div class="pick"><div class="board"><h2>${t('pickTitle')}</h2><div class="gs">${PICKS.map(one).join('')}</div>
+    <button class="back" data-act="backtitle">${t('back')}</button></div></div>`, true);
 }
 
 const pbtn = (act, label, cls = '', off = false) => `<button class="pbtn ${cls}" data-act="${act}" ${off ? 'disabled' : ''}>${label}</button>`;
@@ -866,6 +908,8 @@ Object.assign(actions, {
   play() { if (unfinished(loadGame())) confirmNew(true); else startMatch(settings.level); },
   startover() { startMatch(settings.level); },
   backtitle() { showTitle(); },
+  pick() { openPick(); },
+  'pick-game'(el) { settings.game = el.dataset.v; saveSettings(); showTitle(); },
   continue() {
     const d = loadGame();
     if (!d) return;
@@ -907,6 +951,7 @@ function netGame(m) {
     seats: m.seats, round: m.match.round, canUndo: m.canUndo, waiting: m.waiting, clock: m.clock,
     until: Date.now() + m.left, busy: false, overSeen: newRound ? false : net.overSeen,
   };
+  useGame('brazilian'); // online tables play the Brazilian game
   S = m.view;
   S.events = m.events;
   match = { level: 'medium', ...m.match };
@@ -1005,6 +1050,7 @@ window.appBack = () => {
   if (!$('reveal').hidden) hideReveal();
   else if (overlayKind === 'quit') actions.stay();
   else if (overlayKind === 'how') actions['how-back']();
+  else if (overlayKind === 'pick') showTitle();
   else if (overlayKind === 'net') online.goBack();
   else if (overlayKind === 'menu' || overlayKind === 'pile') actions.close();
   else if (overlayKind === 'confirm') ($('overlay').classList.contains('full') ? actions.backtitle : actions.close)();
@@ -1042,4 +1088,4 @@ document.documentElement.classList.toggle('big', !!settings.big);
 $('head').innerHTML = '';
 showTitle();
 online.start();
-window.__canastra = { get S() { return S; }, get match() { return match; }, settings, actions, E, startMatch };
+window.__canastra = { get S() { return S; }, get match() { return match; }, settings, actions, get E() { return E; }, startMatch };

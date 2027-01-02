@@ -21,6 +21,8 @@ const S = {
     n_full: 'Essa mesa já está cheia.', n_nocode: 'Não achamos essa mesa. Confira o número.', n_gone: 'Essa mesa não existe mais.',
     n_moved: 'A mesa foi aberta em outra janela.',
     n_needName: 'Escreva seu nome para jogar', n_badName: 'Escolha outro nome', n_plansToPlay: 'Veja os planos para jogar com gente nova.', n_codeShareAll: 'Amigos e outros podem entrar.', n_copy: 'Copiar', n_copied: 'Copiado', n_copyFail: 'Anote o número', n_share: 'Enviar', n_shareText: (c, online, join) => 'Venha jogar Canastra comigo. Toque em ' + online + ', depois em ' + join + ', e digite ' + c + '.', n_joinFree: 'Entrar na mesa de um amigo é grátis.', n_soonPay: 'Em breve', n_codeLife: 'Grátis para sempre com o seu código.', n_who: 'Quem pode entrar', n_onlyFriends: 'Só amigos', n_anyone: 'Qualquer um', n_startsIn: (s) => 'A partida começa em ' + s + ' segundos', n_private: 'Essa mesa agora é só para amigos.',
+    game: 'Jogo', pickTitle: 'Escolha o jogo', g_on: 'Jogando', g_choose: 'Escolher', g_soon: 'Em breve',
+    g_brazilian: ['Canastra Brasileira', 'Cartas seguidas'], g_classic: ['Canastra Clássica', 'Cartas iguais'], g_handfoot: ['Hand and Foot', 'Duas mãos'], g_buraco: ['Buraco', 'Sequência e trinca'],
     tagline: 'Brasileira', us: 'Nós', them: 'Eles', you: 'Você', partner: 'parceira',
     seat1: 'Carlos', seat2: 'Ana', seat3: 'Rita',
     drew: 'Você comprou', tookPile: (n) => 'Você pegou o lixo (' + n + ' cartas)', newTag: 'NOVA',
@@ -136,6 +138,8 @@ const S = {
     n_full: 'That table is full.', n_nocode: 'No table with that number. Check it.', n_gone: 'That table is gone.',
     n_moved: 'The table was opened in another window.',
     n_needName: 'Type your name to play', n_badName: 'Pick another name', n_plansToPlay: 'See the plans to play with new people.', n_codeShareAll: 'Friends and others can join.', n_copy: 'Copy', n_copied: 'Copied', n_copyFail: 'Write it down', n_share: 'Share', n_shareText: (c, online, join) => 'Come play Canastra with me. Press ' + online + ', then ' + join + ', and type ' + c + '.', n_joinFree: 'Joining a friend\u2019s table is free.', n_soonPay: 'Coming soon', n_codeLife: 'Free for life with your code.', n_who: 'Who can join', n_onlyFriends: 'Friends only', n_anyone: 'Anyone', n_startsIn: (s) => 'The game starts in ' + s + ' seconds', n_private: 'That table is now for friends only.',
+    game: 'Game', pickTitle: 'Choose a game', g_on: 'Playing', g_choose: 'Choose', g_soon: 'Coming soon',
+    g_brazilian: ['Brazilian Canastra', 'Runs in one suit'], g_classic: ['Classic Canasta', 'Matching cards'], g_handfoot: ['Hand and Foot', 'Two hands to play'], g_buraco: ['Buraco', 'Runs and sets'],
     tagline: 'Brazilian', us: 'Us', them: 'Them', you: 'You', partner: 'partner',
     seat1: 'Carlos', seat2: 'Ana', seat3: 'Rita',
     drew: 'You drew', tookPile: (n) => 'You took the pile (' + n + ' cards)', newTag: 'NEW',
@@ -243,6 +247,8 @@ const S = {
     n_full: 'Esa mesa ya está llena.', n_nocode: 'No hay mesa con ese número. Revísalo.', n_gone: 'Esa mesa ya no existe.',
     n_moved: 'La mesa se abrió en otra ventana.',
     n_needName: 'Escribe tu nombre para jugar', n_badName: 'Elige otro nombre', n_plansToPlay: 'Mira los planes para jugar con gente nueva.', n_codeShareAll: 'Amigos y otros pueden entrar.', n_copy: 'Copiar', n_copied: 'Copiado', n_copyFail: 'Anótalo', n_share: 'Enviar', n_shareText: (c, online, join) => 'Ven a jugar Canastra conmigo. Pulsa ' + online + ', después ' + join + ', y escribe ' + c + '.', n_joinFree: 'Entrar en la mesa de un amigo es gratis.', n_soonPay: 'Muy pronto', n_codeLife: 'Gratis para siempre con tu código.', n_who: 'Quién puede entrar', n_onlyFriends: 'Solo amigos', n_anyone: 'Cualquiera', n_startsIn: (s) => 'La partida empieza en ' + s + ' segundos', n_private: 'Esa mesa ahora es solo para amigos.',
+    game: 'Juego', pickTitle: 'Elige un juego', g_on: 'Jugando', g_choose: 'Elegir', g_soon: 'Muy pronto',
+    g_brazilian: ['Canasta Brasileña', 'Cartas seguidas'], g_classic: ['Canasta Clásica', 'Cartas iguales'], g_handfoot: ['Hand and Foot', 'Dos manos'], g_buraco: ['Buraco', 'Escalera y trío'],
     tagline: 'Brasileña', us: 'Nosotros', them: 'Ellos', you: 'Tú', partner: 'compañera',
     seat1: 'Carlos', seat2: 'Ana', seat3: 'Rita',
     drew: 'Robaste', tookPile: (n) => 'Tomaste el pozo (' + n + ' cartas)', newTag: 'NUEVA',
@@ -332,11 +338,86 @@ const S = {
   },
 };
 
+// The texts that differ in Classic Canasta. Everything else is shared with the Brazilian game.
+const CLASSIC = {
+  pt: {
+    tagline: 'Clássica', real: 'Canastra limpa +500', realB: 'Limpa +500', realN: (n) => n + (n === 1 ? ' limpa' : ' limpas'),
+    frozen: 'Congelado', pileTop: 'Use esta carta para ganhar o lixo',
+    why_frozen: 'Para pegar o lixo agora, você precisa de 2 cartas iguais à de cima.',
+    why_need: (n) => 'Seus primeiros jogos ainda não somam ' + n + ' pontos.',
+    firstNeeds: (n) => 'Seus primeiros jogos precisam somar ' + n + ' pontos', needMore: (a, b) => a + ' de ' + b + ' pontos: escolha mais cartas',
+    useTopSub: (c) => 'Baixe o ' + c + ' (carta marcada) com cartas iguais',
+    selMoreSub: 'Um jogo tem 3 ou mais cartas do mesmo número', selBadSub: 'Use 3 ou mais do mesmo número, com no máximo 3 curingas',
+    e_need: 'Ainda faltam pontos para seus primeiros jogos.', e_pair: 'Use 2 cartas da sua mão iguais à carta do lixo.',
+    e_black3: 'O 3 preto só se baixa para bater.', e_mustTake: 'O monte acabou: pegue o lixo, a carta serve no seu jogo.',
+    how: [
+      'Quatro jogadores, duas duplas: você e Ana contra Carlos e Rita.',
+      'Na sua vez, compre uma carta do monte ou pegue o lixo. Depois baixe jogos, se quiser, e descarte uma carta.',
+      'Um jogo são 3 ou mais cartas do mesmo número, de qualquer naipe (como 8-8-8). Não vale sequência. Curingas e 2 ajudam: no máximo 3 por jogo, com pelo menos 2 cartas normais.',
+      'Os primeiros jogos da sua dupla precisam somar pontos, de uma vez: 50 no começo, 90 a partir de 1500 e 120 a partir de 3000. Com placar negativo, 15.',
+      'Jogo com 7 cartas é canastra. Limpa (sem curinga) vale +500. Suja vale +300.',
+      'Para pegar o lixo, use a carta de cima num jogo. 3 preto, 2 e curinga em cima bloqueiam o lixo.',
+      'O lixo fica congelado se tiver um curinga ou 2 dentro, ou se sua dupla ainda não baixou nada. Aí você precisa de 2 cartas iguais à de cima na mão.',
+      '3 vermelhos valem 100, e os quatro valem 800. Se a dupla não baixou nenhum jogo, eles descontam.',
+      'Com pelo menos 1 canastra você pode bater: vale +100, ou +200 se baixar tudo de uma vez. As cartas na mão descontam.',
+      'A partida vai até 5000. Valores: curinga = 50, Ás e 2 = 20, de 8 a K = 10, de 4 a 7 e 3 preto = 5.',
+    ],
+  },
+  en: {
+    tagline: 'Classic', real: 'Natural canasta +500', suja: 'Mixed canasta +300', realB: 'Natural +500', sujaB: 'Mixed +300', realN: (n) => n + ' natural', sujaN: (n) => n + ' mixed',
+    frozen: 'Frozen', pileTop: 'Use this card to win the pile',
+    why_frozen: 'To take the pile now, you need 2 cards that match the top one.',
+    why_need: (n) => 'Your first melds do not add up to ' + n + ' points yet.',
+    firstNeeds: (n) => 'Your first melds must add up to ' + n + ' points', needMore: (a, b) => a + ' of ' + b + ' points: pick more cards',
+    useTopSub: (c) => 'Lay down the ' + c + ' (marked card) with matching cards',
+    selMoreSub: 'A meld is 3 or more cards of the same number', selBadSub: 'Use 3 or more of the same number, with at most 3 wilds',
+    e_need: 'Your first melds need more points.', e_pair: 'Use 2 cards from your hand that match the pile card.',
+    e_black3: 'Black 3s only go down when you go out.', e_mustTake: 'The stock is empty: take the pile, its card fits your meld.',
+    how: [
+      'Four players, two teams: you and Ana against Carlos and Rita.',
+      'On your turn, draw a card from the stock or take the pile. Then lay down melds if you want, and discard one card.',
+      'A meld is 3 or more cards of the same number, in any suit (like 8-8-8). No runs. Jokers and 2s are wild: at most 3 in a meld, with at least 2 normal cards.',
+      'Your team\u2019s first melds must add up to enough points, all at once: 50 at the start, 90 from 1500 and 120 from 3000. With a score below zero, 15.',
+      'A meld of 7 cards is a canasta. Natural (no wilds) is worth +500. Mixed is worth +300.',
+      'To take the pile, use its top card in a meld. A black 3, a 2 or a joker on top blocks the pile.',
+      'The pile is frozen when a joker or 2 is in it, or while your team has nothing on the table. Then you need 2 cards in your hand that match the top one.',
+      'Red 3s are worth 100, and all four are worth 800. They count against a team with no melds.',
+      'With at least 1 canasta you can go out: +100, or +200 if you lay down everything at once. Cards left in hand count against you.',
+      'The game goes to 5000. Values: joker = 50, Ace and 2 = 20, 8 to K = 10, 4 to 7 and black 3 = 5.',
+    ],
+  },
+  es: {
+    tagline: 'Clásica',
+    frozen: 'Congelado', pileTop: 'Usa esta carta para ganar el pozo',
+    why_frozen: 'Para tomar el pozo ahora, necesitas 2 cartas iguales a la de arriba.',
+    why_need: (n) => 'Tus primeros juegos todavía no suman ' + n + ' puntos.',
+    firstNeeds: (n) => 'Tus primeros juegos deben sumar ' + n + ' puntos', needMore: (a, b) => a + ' de ' + b + ' puntos: elige más cartas',
+    useTopSub: (c) => 'Baja el ' + c + ' (carta marcada) con cartas iguales',
+    selMoreSub: 'Un juego son 3 o más cartas del mismo número', selBadSub: 'Usa 3 o más del mismo número, con máximo 3 comodines',
+    e_need: 'Faltan puntos para tus primeros juegos.', e_pair: 'Usa 2 cartas de tu mano iguales a la carta del pozo.',
+    e_black3: 'El 3 negro solo se baja para cerrar.', e_mustTake: 'Se acabó el mazo: toma el pozo, su carta entra en tu juego.',
+    how: [
+      'Cuatro jugadores, dos parejas: tú y Ana contra Carlos y Rita.',
+      'En tu turno, roba una carta del mazo o toma el pozo. Después baja juegos, si quieres, y descarta una carta.',
+      'Un juego son 3 o más cartas del mismo número, de cualquier palo (como 8-8-8). No valen las escaleras. Los comodines y los 2 ayudan: máximo 3 por juego, con al menos 2 cartas normales.',
+      'Los primeros juegos de tu pareja deben sumar puntos, de una vez: 50 al principio, 90 desde 1500 y 120 desde 3000. Con puntos negativos, 15.',
+      'Un juego de 7 cartas es canasta. Limpia (sin comodín) vale +500. Sucia vale +300.',
+      'Para tomar el pozo, usa su carta de arriba en un juego. El 3 negro, el 2 y el comodín arriba bloquean el pozo.',
+      'El pozo está congelado si tiene un comodín o un 2 dentro, o si tu pareja no ha bajado nada. Entonces necesitas 2 cartas iguales a la de arriba en la mano.',
+      'Los 3 rojos valen 100, y los cuatro valen 800. Si la pareja no bajó ningún juego, restan.',
+      'Con al menos 1 canasta puedes cerrar: vale +100, o +200 si bajas todo de una vez. Las cartas en la mano restan.',
+      'La partida va hasta 5000. Valores: comodín = 50, As y 2 = 20, del 8 al K = 10, del 4 al 7 y 3 negro = 5.',
+    ],
+  },
+};
+
+let game = 'brazilian';
+export const setGame = (g) => { game = g; };
 let lang = 'pt';
 export const setLang = (l) => { lang = l; };
 export const getLang = () => lang;
 
 export function t(key, ...args) {
-  const v = S[lang][key] ?? S.pt[key] ?? key;
+  const v = (game === 'classic' ? CLASSIC[lang][key] : undefined) ?? S[lang][key] ?? S.pt[key] ?? key;
   return typeof v === 'function' ? v(...args) : v;
 }
